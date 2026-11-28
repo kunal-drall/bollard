@@ -1,0 +1,78 @@
+---
+title: Devnet guide
+description: Get test USDC, connect a wallet, deposit into the pool and read every line on Lookthrough. About three minutes.
+---
+
+Everything here happens on Solana devnet with a test USDC token. It costs nothing and moves nothing of value.
+
+<Steps>
+<Step>
+
+### Set your wallet to devnet
+
+Phantom, Backpack and Solflare all work; the app detects any wallet that implements the Wallet Standard. In your wallet's settings, turn on developer or testnet mode and select **Devnet**. A Squads vault can also connect, but you do not need one to follow this guide.
+
+</Step>
+<Step>
+
+### Get devnet SOL for fees
+
+Every transaction pays a small fee in SOL. Request devnet SOL from the [Solana devnet faucet](https://faucet.solana.com) for the wallet you will use. The Bollard faucet page links there too.
+
+</Step>
+<Step>
+
+### Get test USDC
+
+Open the [faucet](/app/faucet), connect your wallet and request test USDC. The faucet mints Bollard's devnet test token straight to your wallet. It is not Circle's USDC and has no value on any network.
+
+</Step>
+<Step>
+
+### Deposit
+
+Open [Lend](/app/lend) and pick a tranche:
+
+- **Senior** is paid first and loses only after Fender is gone. A Senior deposit fails if it would push Fender below 20% of pool value; if that happens, the pool needs more Fender first.
+- **Fender** takes losses first and earns what is left after Senior's target.
+
+Enter an amount and approve the transaction. Shares are minted at the current NAV to your wallet, and the page links the transaction on Solana Explorer. [Senior and Fender](/docs/concepts/tranches) explains the share math.
+
+</Step>
+<Step>
+
+### Read the lines on Lookthrough
+
+Open [Lookthrough](/app/lookthrough). It needs no wallet. Every line in the pool is listed with its state, how much of its limit is drawn, its collateral ratio against the minimum and call marks, its unsecured debt next to Fender's value, how old its last attestation is, and the hash of the report behind it. The lines on devnet belong to fictional demo desks, labelled "Devnet demo desk".
+
+</Step>
+<Step>
+
+### Redeem when you want
+
+Back on [Lend](/app/lend), redeem some or all of your shares at the current NAV. A redemption fails if it would leave less cash in the pool than the buffer (15% of pool value) while loans are out. There is no queue in v0: try a smaller amount or try later.
+
+</Step>
+</Steps>
+
+## Other pages worth opening
+
+| Page | What you see | Wallet needed |
+|---|---|---|
+| [Pool overview](/app) | Pool value, Senior and Fender NAV, utilization, cash against the buffer, recent activity. | No |
+| [Borrow](/app/borrow) | The borrower console for lines owned by the connected wallet: SWL, drawn, available, collateral gauge, attestation countdown and the live draw checklist. | Yes, and it must be a line's borrower |
+| [Line detail](/app/lookthrough) | Click any line on Lookthrough for its parameters, covenant status and event history. | No |
+| [Council](/app/council) | The Risk Council console. Anyone can open it; only the council and Harbormaster keys can act, everyone else sees it read-only. | No |
+
+Your own wallet will not have a credit line: lines are opened by the Risk Council, and the devnet lines belong to the demo desks. The Borrow page shows an empty state for wallets without a line.
+
+## If something fails
+
+| What you see | Why | What to do |
+|---|---|---|
+| Wallet asks for mainnet or shows no balance | The wallet is still on mainnet. | Switch it to devnet (step 1). |
+| Transaction fails with insufficient SOL | No devnet SOL for fees. | Use the Solana devnet faucet (step 2). |
+| Senior deposit fails | It would leave Fender under 20% of pool value. | Deposit a smaller amount, or deposit into Fender. |
+| Redemption fails | It would take cash below the buffer, or (for Fender) leave Fender under its minimum while Senior exists. | Redeem less, or wait for repayments. |
+| Deposit fails while others work | The Guardian has paused deposits. | Wait; the overview shows the pause. |
+| Requests time out | The public devnet RPC is rate-limited. | Retry after a moment. |

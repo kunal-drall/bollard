@@ -1,0 +1,67 @@
+---
+title: Lenders
+description: Choosing a tranche, depositing and redeeming at NAV, and the risks you take in each tranche.
+---
+
+Lenders deposit USDC and receive Senior (`blUSDC`) or Fender (`bfUSDC`) shares. Both are ordinary SPL tokens in your wallet. On devnet you can try this with test USDC from the [faucet](/app/faucet).
+
+## Choose a tranche
+
+| If you want | Choose | Because |
+|---|---|---|
+| To be paid first and lose last | Senior | Its claim grows at 7% a year by default and only takes losses after Fender is gone. |
+| The pool's residual return, and you accept first loss | Fender | It keeps everything the pool earns beyond Senior's claim, and takes every loss first. |
+
+[Senior and Fender](/docs/concepts/tranches) has the formulas. The short version: Senior's return is a target, not a promise, and Fender's return depends on how much of the pool is lent out and paying.
+
+## Deposit
+
+`deposit(tranche, amount)`: tranche 0 is Senior, 1 is Fender. Amounts are in USDC base units (6 decimals).
+
+1. The program brings the pool current (interest and Senior's claim).
+2. Your USDC moves into the pool's cash vault.
+3. Shares are minted to your token account at NAV: `amount × supply / value`, or one-for-one while the tranche has no shares. The token account is created if you do not have one.
+
+A deposit fails if:
+
+- the Guardian has paused deposits;
+- it is a Senior deposit and Fender would end up below 20% of pool value.
+
+## Redeem
+
+`redeem(tranche, shares)` burns your shares and pays `shares × value / supply` in USDC from the cash vault.
+
+A redemption fails if:
+
+- cash left in the vault would be below the buffer (15% of pool value), while any principal is out;
+- it is a Fender redemption, Senior shares exist, and Fender would drop below 20% of pool value.
+
+There is no redemption queue in v0. If the pool's cash is low because lines are drawn, a large redemption fails until borrowers repay or new deposits arrive. Pausing never blocks redemptions.
+
+## Where your return comes from
+
+- Borrowers pay a fixed APR on what they draw.
+- The protocol keeps 11% of interest paid; the rest stays in the pool.
+- Senior's claim grows at its target. Whatever the pool is worth beyond that belongs to Fender.
+
+Cash that is not lent out earns nothing in v0.
+
+## Risks
+
+Read these before depositing anywhere, including a testnet.
+
+| Risk | Senior | Fender |
+|---|---|---|
+| **A borrower defaults.** Collateral covers part of the debt; the rest is a loss. | Only once losses exceed Fender's value. | From the first dollar beyond collateral. |
+| **Several borrowers fail together.** The unsecured check is per line and does not add lines up. | Can be reached. See the [worked example](/docs/concepts/loss-order#worked-example-a-20m-pool). | Can be wiped out. |
+| **The pool earns less than Senior's target.** Senior's claim grows regardless. | None while Fender has value. | Pays the difference. |
+| **Liquidity.** Redemptions need cash above the buffer. | Yes | Yes, plus the Fender minimum. |
+| **What Harbormaster cannot see.** In v0 it reads only the borrower's declared Solana wallets and the line's collateral. | Yes | Yes |
+| **Keys.** On devnet the Risk Council is a single deployer key and Harbormaster is one keeper key. A Squads council is planned. | Yes | Yes |
+| **Code.** The program has not been audited. | Yes | Yes |
+
+Bollard v0 uses no price oracle: collateral is USDC, so there is no oracle to manipulate. That changes when SOL and LST collateral arrive. <Planned />
+
+## What to watch
+
+[Lookthrough](/app/lookthrough) shows the numbers that matter for both tranches without a wallet: each line's unsecured debt next to Fender's value, collateral ratios against their call marks, attestation age, and every pending change with its countdown. See the [Lookthrough guide](/docs/lookthrough).

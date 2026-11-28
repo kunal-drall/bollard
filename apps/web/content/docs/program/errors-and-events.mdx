@@ -1,0 +1,28 @@
+---
+title: Errors and events
+description: The error each failed check returns and the event each state change emits, generated from the program's IDL.
+---
+
+<IdlSource />
+
+## Errors
+
+Every check in the program has its own error, so a failed transaction says exactly which rule stopped it. In particular:
+
+- each of the nine [draw checks](/docs/program/instructions#draw) fails with a distinct error, in the order they run;
+- any council instruction sent in a transaction whose first instruction is a System Program `AdvanceNonceAccount` fails with `DurableNonceForbidden`;
+- `tighten` returns an error, rather than doing nothing, when asked to loosen.
+
+Anchor custom errors start at code 6000. The table is generated from the IDL:
+
+<IdlErrors />
+
+## Events
+
+Every state change emits an Anchor event into the transaction logs. Any Anchor client can decode them with the IDL.
+
+<IdlEvents />
+
+## Decoding a failed transaction
+
+Wallets and Solana Explorer show the custom error code (for example `0x1770`, which is 6000). Find the code in the table above, or decode it with the IDL in any Anchor client. The [Borrow](/app/borrow) page shows the draw checks live before you send, so a draw that would fail is visible in advance.

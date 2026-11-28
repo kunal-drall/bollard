@@ -1,0 +1,64 @@
+---
+title: Introduction
+description: Bollard gives vetted trading firms USDC credit lines on Solana. Lines are part-secured, the pool is split into a protected and a first-loss tranche, and every line's risk is public.
+---
+
+<Callout type="warn" title="Devnet only">
+  Bollard v0 runs on Solana devnet. The USDC is a test token with no value, the borrowers are fictional
+  devnet demo desks, and the program has not been audited. Nothing here is an offer to lend or borrow.
+</Callout>
+
+## What Bollard is
+
+Lenders deposit USDC into one pool and choose one of two tokens:
+
+- **Senior** (`blUSDC`) is paid first. Its claim grows at a target rate, and it only loses money after Fender is used up. It is designed to be usable as collateral elsewhere.
+- **Fender** (`bfUSDC`) takes losses first and earns whatever the pool makes after Senior's target.
+
+The pool lends to trading firms through **credit lines**. Each line has a rated limit, its **SWL** (safe working load), and is part-secured: the borrower keeps USDC collateral in a vault the program owns. Every draw passes nine checks in the program before any USDC moves.
+
+Three roles keep lines in bounds:
+
+| Role | What it does | What it cannot do |
+|---|---|---|
+| **Risk Council** | Opens lines, queues limit changes, restores frozen lines, declares defaults. | Loosen a line without a public timelock. The two immediate exceptions, restoring a frozen line and unpausing, are covered in [Security model](/docs/security). |
+| **Harbormaster** | A keeper that posts signed attestations about each borrower and can freeze, cut or margin-call a line. | Loosen anything. The program rejects it. |
+| **Guardian** | Pauses deposits and draws. | Unpause, or touch funds. |
+
+**Lookthrough** is the public page that shows every line's state, collateral, unsecured exposure, attestation age and pending changes, read straight from the chain.
+
+## Why it exists
+
+Credit without collateral already has a market. About $850M is borrowed through protocols in DefiLlama's uncollateralized-lending category, and $0 of it on Solana (DefiLlama, Nov 2026). Kamino has about $772M borrowed and Jupiter Lend about $859M, all against collateral (DefiLlama, Nov 2026). Top market makers pay 8.5–11% for unsecured stablecoin lines on Wildcat (DefiLlama yields, 28 Nov 2026).
+
+The same market has a record of losses that Bollard is designed around:
+
+- Orthogonal Trading defaulted on $36M through Maple after misrepresenting its position (Dec 2022); pool cover returned about $152K (M11 Credit; Blockworks).
+- Kinto's facility was Wildcat's first default; lenders recovered 76% (The Block, 8 Sep 2025).
+- Drift lost about $285M on 1 Apr 2026 after two of five Security Council signers were socially engineered into pre-signing durable-nonce transactions, on a 2-of-5 council with no timelock (BlockSec, 3 Apr 2026; CoinDesk, 2 Apr 2026).
+
+Bollard's answers are mechanical, not promises:
+
+| Failure | Bollard v0 |
+|---|---|
+| A borrower misstates its position | Part of every line is secured by collateral the program holds. Harbormaster posts what it can verify on-chain, with the full report hashed on-chain. |
+| A small cover pool | Fender must stay at least 20% of pool value for Senior deposits to go in, and a line's unsecured debt cannot exceed Fender's value when it draws. |
+| Slow reaction to stress | Harbormaster can freeze, cut and margin-call immediately. Stale data freezes a line automatically. |
+| Pre-signed admin transactions | Council instructions refuse any transaction that starts with a durable-nonce advance. Loosening changes wait 72 hours in public (120 seconds on the devnet demo pool, so the demo can be followed end to end). |
+
+## What v0 cannot do
+
+- **It sees only Solana.** Harbormaster v0 reads the borrower's declared Solana wallets and the line's collateral. Exchange balances and off-chain positions are not attested until exchange API connectors ship. <Planned />
+- **Collateral is USDC only.** SOL and liquid staking tokens priced by Pyth are planned. <Planned />
+- **The council is one key on devnet.** The pool authority is the deployer key; a Squads multisig is planned. <Planned />
+- **It does not chase a defaulted borrower.** If a line defaults, its collateral moves to the pool and the rest of the debt is written off, falling on Fender first, then Senior. Any recovery beyond that happens outside the program.
+- **It cannot stop correlated losses.** The unsecured check is per line, at draw time. Several lines failing together can exceed Fender and reach Senior. [Loss order](/docs/concepts/loss-order) works through an example.
+
+## Where to go next
+
+<Cards>
+  <Card title="Try it on devnet" href="/docs/devnet-guide">Get test USDC, connect a wallet, deposit and open Lookthrough.</Card>
+  <Card title="Concepts" href="/docs/concepts/pool">Pool value, the two tranches, NAV, the loss order and line states.</Card>
+  <Card title="Security model" href="/docs/security">Roles, timelocks and the durable-nonce guard.</Card>
+  <Card title="Program reference" href="/docs/program">Every account, instruction, check, PDA seed, error and event.</Card>
+</Cards>

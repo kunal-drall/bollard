@@ -1,0 +1,67 @@
+---
+title: The pool
+description: One USDC pool per deployment. What it holds, how its value is computed, and the cash it keeps back.
+---
+
+All lender money sits in one pool. The pool is a program account at the PDA `["pool", usdc_mint]`, and its USDC lives in a cash vault, a token account at `["cash", pool]` whose authority is the pool itself. No person holds the key to the cash.
+
+## Pool value
+
+Everything the pool is worth, in USDC base units:
+
+```text
+pool_value = cash_vault.amount
+           − fees_owed
+           + total_principal_out
+           + interest_receivable
+           − expected_loss
+```
+
+| Term | Meaning |
+|---|---|
+| `cash_vault.amount` | USDC sitting in the cash vault. |
+| `fees_owed` | Protocol fees already earned. They stay in the cash vault until withdrawn but belong to the protocol, so they are excluded. |
+| `total_principal_out` | Sum of principal drawn and not yet repaid, across all lines. |
+| `interest_receivable` | Interest accrued on lines and not yet paid. |
+| `expected_loss` | Losses booked against lines that went delinquent. See [Loss order](/docs/concepts/loss-order). |
+
+The subtraction saturates at zero: pool value cannot go negative. How pool value splits between Senior and Fender is on the [next page](/docs/concepts/tranches).
+
+Collateral is not in pool value. Each line's collateral sits in its own vault and only joins the pool if the line defaults.
+
+## Accrual
+
+Nothing accrues in the background. At the start of any instruction that touches the pool or a line, the program brings interest and Senior's claim up to the current second, then runs the instruction. A pool that nobody touches for a day is brought current by the next transaction.
+
+## The cash buffer
+
+The pool keeps part of its value in cash so lenders can redeem and the pool can absorb a bad day without forced sales.
+
+- A **draw** fails if, afterwards, `cash − fees_owed` would be below the buffer.
+- A **redemption** fails if, afterwards, cash would be below the buffer, unless no principal is out at all.
+
+The buffer is `buffer_bps` of pool value, 15% by default.
+
+## Fees
+
+The protocol takes `protocol_fee_bps` of the interest borrowers pay, 1,100 bps (11%) by default. At an 11% borrower rate that is about 1.2% of drawn principal a year. Fees are counted when interest is paid, held in the cash vault as `fees_owed`, and only the Risk Council can withdraw them, with `withdraw_fees`, up to the amount owed.
+
+## Pausing
+
+The Guardian can pause deposits, draws or both. Only the Risk Council can unpause. Pausing never blocks repayments, collateral posting, attestations or redemptions.
+
+## Pool parameters
+
+Set once in `initialize_pool`. Defaults below; the devnet demo pool shortens the time windows so a judge can watch a full cycle.
+
+| Parameter | Default | Devnet demo | Meaning |
+|---|---|---|---|
+| `senior_target_bps` | 700 (7% a year) | | Rate at which Senior's claim grows. |
+| `protocol_fee_bps` | 1,100 | | Share of interest paid that goes to the protocol. |
+| `buffer_bps` | 1,500 | | Cash kept back, as a share of pool value. |
+| `min_fender_bps` | 2,000 | | Fender's minimum share of pool value. |
+| `max_attestation_age` | 86,400 s (24 h) | may be shorter | Oldest attestation a line can draw on. |
+| `loosen_timelock` | 259,200 s (72 h) | 120 s | Wait before any loosening change takes effect. |
+| `cure_window` | 172,800 s (48 h) | 300 s | Time a borrower has to answer a margin call. |
+
+The [account reference](/docs/program/accounts#pool) lists every field of the Pool account.

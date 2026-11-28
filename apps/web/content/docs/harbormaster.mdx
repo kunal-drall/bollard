@@ -1,0 +1,70 @@
+---
+title: Harbormaster
+description: The risk keeper. What it watches in v0, how its signed, memo-backed reports work, why it can only tighten, and what comes in v1.
+---
+
+A harbormaster watches the moorings and can order a ship to double up its lines. It cannot cast one off. Bollard's Harbormaster has the same powers: it reports, and it can tighten a line, and the program rejects anything else it tries.
+
+Harbormaster is a keeper with its own key, stored in the pool as `pool.harbormaster`. In v0 it runs as a scheduled job: a GitHub Action that runs the keeper script and posts an attestation for each line.
+
+## What it watches in v0
+
+| Input | Where it comes from |
+|---|---|
+| The borrower's declared Solana wallets | Balances Harbormaster can read on Solana. The borrower names these wallets when the line is set up. |
+| The line's collateral | The line's collateral vault and its `collateral` field. |
+| The line's debt and state | The Line account. |
+
+From these it computes the borrower's equity and posts it on-chain. That equity is what the `min_equity` covenant is checked against at every draw.
+
+v0 sees Solana only. A firm's balances on exchanges, other chains or with prime brokers are invisible to it, and Lookthrough says so. Exchange connectors are the main v1 change. <Planned />
+
+## Signed, memo-backed reports
+
+Each attestation is one transaction signed by the Harbormaster key, with two instructions:
+
+1. a **Memo** instruction carrying the full report as JSON: what Harbormaster read and the equity it computed;
+2. **`post_attestation(equity, report_hash)`**, where `report_hash` is the SHA-256 of that JSON.
+
+The program stores `last_attestation` (the time), `last_equity` and `last_report_hash` on the line. Because the report and its hash land in the same transaction, anyone can fetch the memo, hash it and compare. [Lookthrough](/docs/lookthrough#check-a-report-yourself) shows how.
+
+The hash proves the report was not changed after the fact and that the Harbormaster key posted it. It does not prove the report is right; the inputs are public so you can recompute it.
+
+## The tighten-only rule
+
+Harbormaster's key has two privileged instructions: `post_attestation` and `tighten`. `tighten` has three actions, and the program enforces the direction of each:
+
+| Action | Effect | Enforced limit |
+|---|---|---|
+| Freeze (0) | Active → Frozen, `frozen_by = Harbormaster` | Only from Active. |
+| CutFactor (1) | Lowers `avail_factor_bps` | New value must be below the current one and at least 2,000 (20% of the limit). |
+| MarginCall (2) | Active or Frozen → Called, `call_deadline = now + cure_window` | Only from Active or Frozen. |
+
+What it cannot do, because no instruction lets its key do it:
+
+- raise a limit, restore the availability factor, or lift its own freeze;
+- clear a margin call;
+- open a line, move collateral or touch the cash vault;
+- pause or unpause the pool.
+
+The single thing a Harbormaster transaction can undo is a freeze caused by stale data: a fresh attestation shows the data is no longer stale, so the line returns to Active.
+
+## If Harbormaster stops or goes wrong
+
+**It stops posting.** After `max_attestation_age` (24 hours by default) every draw fails the freshness check, and anyone can `crank` stale lines into Frozen. Bollard fails closed.
+
+**Its key is stolen.** The thief can freeze lines, cut available limits down to 20% and margin-call lines. It cannot move funds or loosen anything. A margin call on a line that already meets its minimum collateral ratio is cured by any repayment, and the council can lift freezes with `council_restore`.
+
+**It reports a wrong number.** A low equity figure can block draws or trigger a margin call; a high one could let a draw pass that should not. The remaining draw checks (collateral ratio, unsecured within Fender, available limit, cash buffer) do not depend on Harbormaster and still apply.
+
+## What comes in v1
+
+None of this is built yet. <Planned />
+
+| v1 | What changes |
+|---|---|
+| Exchange API connectors | Harbormaster reads exchange balances through read-only API keys and includes them in the report, so equity covers more than Solana wallets. |
+| SOL and LST collateral via Pyth | Lines can post SOL and liquid staking tokens as collateral, valued with Pyth prices. |
+| Squads council | The council that restores what Harbormaster tightens becomes a Squads multisig instead of one key. |
+
+See the [roadmap](/docs/roadmap) for the rest.

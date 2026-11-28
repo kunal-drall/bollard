@@ -1,0 +1,18 @@
+{
+  "title": "Bollard",
+  "pages": [
+    "---Start---",
+    "index",
+    "devnet-guide",
+    "---Protocol---",
+    "concepts",
+    "lenders",
+    "borrowers",
+    "lookthrough",
+    "harbormaster",
+    "security",
+    "---Reference---",
+    "program",
+    "roadmap"
+  ]
+}
