@@ -1,0 +1,77 @@
+---
+title: Credit lines and SWL
+description: What a line is, its rated limit (SWL), the part that is actually available, collateral marks, covenants and the draw wallet.
+---
+
+Every bollard on a quay is stamped with its **SWL**, its safe working load: the most a mooring line may pull on it. Bollard rates every credit line the same way.
+
+<div className="not-prose my-6 flex flex-wrap items-center gap-4 border border-seam bg-slab px-4 py-4">
+  <SwlStamp value="2,500,000" />
+  <span className="text-[0.85rem] text-steel">An example rating plate. A line's SWL is its <code className="font-mono text-[0.8em] text-ink">limit</code>.</span>
+</div>
+
+A line is a program account at `["line", pool, line_id]`, where `line_id` is a little-endian `u32` taken from the pool's line counter. Its collateral sits in a separate token account at `["collateral", line]`, owned by the program.
+
+## What a line records
+
+| Field | Meaning |
+|---|---|
+| `borrower` | The wallet that signs draws and collateral withdrawals. |
+| `draw_wallet` | The only owner allowed to receive drawn USDC. A draw to any other token account fails. |
+| `label` | Display name, up to 32 bytes of UTF-8. On devnet these are demo desk names such as "Desk Alder". |
+| `limit` | The SWL. The most principal the line may ever carry. |
+| `avail_factor_bps` | Share of the limit currently usable. 10,000 is all of it; Harbormaster may lower it, never below 2,000. |
+| `rate_bps` | The borrower's fixed APR. |
+| `min_collateral_bps` | Collateral needed to draw or withdraw, as a share of debt (for example 3,500 = 35%). |
+| `call_collateral_bps` | Below this share (for example 3,000 = 30%), `crank` margin-calls the line. |
+| `min_equity` | Covenant: the borrower's attested equity must stay at or above this to draw. |
+| `maturity` | No draws at or after this time. |
+
+The [account reference](/docs/program/accounts#line) has every field, including state and attestation data.
+
+## Available, not just limit
+
+```text
+debt      = principal + interest_owed
+max_drawn = limit × avail_factor_bps / 10,000
+available = max_drawn − principal
+unsecured = max(debt − collateral, 0)
+```
+
+The SWL is fixed by the council and can only rise through a 72-hour public timelock. What the borrower can actually use is the SWL times the availability factor, which Harbormaster can cut at once when it sees stress, down to 20% of the limit. Restoring the factor is a council decision: either a timelocked `RestoreFactor` change, or `council_restore` on a frozen line.
+
+## Collateral marks
+
+Collateral is part of the debt, not all of it. Two marks matter:
+
+<div className="not-prose my-6 border border-seam bg-slab px-4 pb-3 pt-4">
+  <span className="label mb-3 block">Collateral ratio · example line at 42%</span>
+  <TensionBar value={0.42} max={0.6} marks={[{ at: 0.3, label: "Call 30%" }, { at: 0.35, label: "Min 35%" }]} label="Collateral ratio 42% of debt, minimum 35%, call 30%" />
+</div>
+
+- At or above **min** (35% here), the borrower can draw and withdraw collateral, as long as the line stays above min afterwards.
+- Below **call** (30% here), anyone can run `crank` and the line is margin-called.
+- Between call and min, the line is not called, but it cannot draw or withdraw collateral.
+
+In v0 collateral is USDC only, so the ratio moves when debt moves (draws, interest, repayments) or collateral is posted or withdrawn. SOL and liquid staking tokens priced by Pyth are planned. <Planned />
+
+## Covenants
+
+A draw needs fresh, passing data about the borrower:
+
+- **Freshness.** The last attestation must be no older than `max_attestation_age`, 24 hours by default. If Harbormaster stops posting, draws stop.
+- **Equity.** The last attested equity must be at least `min_equity`.
+
+Harbormaster posts both with every attestation. See [Harbormaster](/docs/harbormaster) for what it reads.
+
+## Unsecured debt and Fender
+
+A draw fails if the line's unsecured debt afterwards would exceed Fender's current value. No single line can owe more, beyond its collateral, than the first-loss tranche can absorb. The check is per line; [Loss order](/docs/concepts/loss-order) shows why that still leaves Senior exposed to several lines failing together.
+
+## Interest and repayment
+
+Interest accrues on principal at the line's fixed `rate_bps` and is settled into `interest_owed` whenever the line is touched. A repayment pays interest first, then principal. Anyone can repay a line, not only the borrower. Of each interest payment, the protocol fee (11% by default) is set aside; the rest belongs to the pool.
+
+## Opening a line
+
+The Risk Council opens a line with `open_line`. It starts **Approved** and cannot be used until `loosen_timelock` has passed (72 hours by default, 120 seconds on the devnet demo pool). After that, anyone can call `activate_line` to make it Active. Opening credit is a loosening change, so it waits in public like the others.

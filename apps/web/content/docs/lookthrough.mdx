@@ -1,0 +1,48 @@
+---
+title: Lookthrough
+description: The public risk page. Every line's state, collateral, unsecured exposure, attestation and pending changes, read from the chain, with no login.
+---
+
+[Lookthrough](/app/lookthrough) exists so a lender does not have to trust a dashboard. Everything on it is read from Bollard's program accounts on Solana devnet, and every figure can be checked against the chain.
+
+## What it shows for each line
+
+| Column | Source | Why it matters |
+|---|---|---|
+| State | `line.state`, `line.frozen_by` | Active lines can draw; anything else cannot. See [Line states](/docs/concepts/line-states). |
+| Utilization | `principal` against `limit × avail_factor_bps / 10,000` | How much of the usable limit is drawn, and whether Harbormaster has cut the factor. |
+| Collateral ratio | `collateral / debt`, with the min and call marks | Distance to a margin call. |
+| Unsecured vs Fender | `debt − collateral` next to the pool's `fender_value` | The loss Fender would take if this line failed with no recovery. |
+| Attestation age | `now − last_attestation`, against `max_attestation_age` | A stale line freezes. A line close to stale is close to freezing. |
+| Last report hash | `last_report_hash`, linked to the attestation transaction on Solana Explorer | Lets you check the report behind the numbers. |
+| Pending changes | `PendingChange` accounts for the line, with a countdown to `eta` | Every loosening change is visible before it can take effect. |
+
+Lines on devnet belong to fictional demo desks and are labelled "Devnet demo desk". Click a line for its detail page: parameters, covenant status and its event history.
+
+## The pool waterfall
+
+Lookthrough also shows the pool's waterfall: who loses first, with today's values for Fender and Senior. It answers "how much can go wrong before Senior loses a dollar?" with the pool's current numbers rather than a promise. [Loss order](/docs/concepts/loss-order) explains the mechanics: collateral first, then Fender, then Senior.
+
+## Check a report yourself
+
+Each attestation is one transaction with two parts: a Memo instruction carrying Harbormaster's report as JSON, and `post_attestation`, which stores the SHA-256 of that JSON in the line as `last_report_hash`.
+
+1. Follow the report hash link to the attestation transaction on Solana Explorer.
+2. Copy the Memo instruction's data exactly as recorded.
+3. Hash it and compare with `last_report_hash`:
+
+```bash
+printf '%s' '<memo text>' | shasum -a 256
+```
+
+If the hashes match, the report you are reading is the one Harbormaster committed to on-chain at that time, signed by the Harbormaster key stored in the pool. It cannot have been edited afterwards.
+
+## What Lookthrough cannot tell you
+
+- **Anything Harbormaster does not read.** In v0 that is everything outside the borrower's declared Solana wallets and the line's collateral, including exchange balances and positions on other chains. Exchange API connectors are planned. <Planned />
+- **Whether a report is true**, only that it was committed and by which key. The hash proves integrity, not accuracy.
+- **What happens between attestations.** A line can change between two reports; attestation age tells you how old the latest one is.
+
+## Reading the chain directly
+
+Lookthrough is a convenience. The [program reference](/docs/program) lists every account, field and PDA seed, so you can derive the pool and line addresses and read them with any Solana client.

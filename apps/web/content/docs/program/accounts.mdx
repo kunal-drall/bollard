@@ -1,0 +1,96 @@
+---
+title: Accounts
+description: Every field of the Pool, Line and PendingChange accounts, and the enums they use.
+---
+
+## Pool
+
+PDA `["pool", usdc_mint]`. One per USDC mint; holds the pool's configuration, roles and running totals.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `authority` | `Pubkey` | Risk Council. On devnet, the deployer key; later a Squads vault. |
+| `guardian` | `Pubkey` | May pause deposits and draws, nothing else. |
+| `harbormaster` | `Pubkey` | Keeper key: attest and tighten only. |
+| `usdc_mint` | `Pubkey` | The USDC mint this pool lends. |
+| `cash_vault` | `Pubkey` | PDA token account `["cash", pool]`, authority = pool. |
+| `senior_mint` | `Pubkey` | PDA `["senior", pool]`. |
+| `fender_mint` | `Pubkey` | PDA `["fender", pool]`. |
+| `senior_claim` | `u64` | Senior's accrued claim, USDC base units. |
+| `senior_last_accrual` | `i64` | When `senior_claim` was last accrued. |
+| `total_principal_out` | `u64` | Sum of principal across lines. |
+| `interest_receivable` | `u64` | Accrued, unpaid line interest. |
+| `fees_owed` | `u64` | Protocol fees held in the cash vault, excluded from pool value. |
+| `expected_loss` | `u64` | Losses booked on delinquent lines. |
+| `senior_target_bps` | `u16` | Senior's target rate. Default 700. |
+| `protocol_fee_bps` | `u16` | Share of interest paid taken as fees. Default 1,100. |
+| `buffer_bps` | `u16` | Cash buffer as a share of pool value. Default 1,500. |
+| `min_fender_bps` | `u16` | Fender's minimum share of pool value. Default 2,000. |
+| `max_attestation_age` | `i64` | Seconds. Default 86,400. |
+| `loosen_timelock` | `i64` | Seconds. Default 259,200; the devnet demo pool uses 120. |
+| `cure_window` | `i64` | Seconds. Default 172,800; the devnet demo pool uses 300. |
+| `line_count` | `u32` | Counter used for the next line's PDA index. |
+| `change_count` | `u32` | Counter used for the next pending change's PDA index. |
+| `paused_deposits` | `bool` | Deposits blocked. |
+| `paused_draws` | `bool` | Draws blocked. |
+| `bump`, `cash_bump`, `senior_bump`, `fender_bump` | `u8` | PDA bumps. |
+
+## Line
+
+PDA `["line", pool, line_id]`, with `line_id` as `u32` little-endian. One per credit line.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pool` | `Pubkey` | The pool this line draws from. |
+| `borrower` | `Pubkey` | Signs draws and collateral withdrawals. |
+| `draw_wallet` | `Pubkey` | The only owner allowed to receive drawn USDC. |
+| `id` | `u32` | Line index, also in the PDA seeds. |
+| `label` | `[u8; 32]` | Display name, UTF-8, zero-padded. |
+| `limit` | `u64` | The line's SWL. |
+| `avail_factor_bps` | `u16` | Share of `limit` available. 10,000 = all; Harbormaster may only lower it, floor 2,000. |
+| `rate_bps` | `u16` | Borrower APR, fixed. |
+| `min_collateral_bps` | `u16` | Collateral needed to draw or withdraw, as a share of debt. |
+| `call_collateral_bps` | `u16` | Below this share, `crank` margin-calls. |
+| `min_equity` | `u64` | Covenant: attested equity must stay at or above this. |
+| `principal` | `u64` | Drawn and unpaid principal. |
+| `interest_owed` | `u64` | Accrued, unpaid interest. |
+| `last_accrual` | `i64` | When interest was last accrued. |
+| `collateral` | `u64` | USDC in the collateral vault `["collateral", line]`. USDC only in v0. |
+| `state` | `LineState` | See below. |
+| `frozen_by` | `FreezeReason` | Why the line is frozen, if it is. |
+| `activates_at` | `i64` | Earliest `activate_line`; `open_line` sets it to `now + loosen_timelock`. |
+| `maturity` | `i64` | No draws at or after this time. |
+| `call_deadline` | `i64` | Set by a margin call; `0` when not called. |
+| `delinquent_since` | `i64` | Set when the line becomes Delinquent; `0` otherwise. |
+| `last_attestation` | `i64` | Time of the last `post_attestation`. |
+| `last_equity` | `u64` | Equity in the last attestation. |
+| `last_report_hash` | `[u8; 32]` | SHA-256 of the report JSON carried in the same transaction's Memo. |
+| `booked_loss` | `u64` | Expected loss currently booked for this line. |
+| `bump`, `vault_bump` | `u8` | PDA bumps. |
+
+Derived: `debt = principal + interest_owed`, `unsecured = debt − collateral` (saturating at 0).
+
+## PendingChange
+
+PDA `["change", pool, change_id]`, with `change_id` as `u32` little-endian. Created by `queue_change`, executed by anyone after `eta`.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `pool` | `Pubkey` | |
+| `line` | `Pubkey` | The line the change applies to. |
+| `kind` | `ChangeKind` | `RaiseLimit` or `RestoreFactor`. |
+| `value` | `u64` | New limit, or new `avail_factor_bps` (at most 10,000). |
+| `proposer` | `Pubkey` | The council key that queued it. |
+| `eta` | `i64` | `now + loosen_timelock` at queue time. |
+| `executed` | `bool` | Set once applied. |
+| `bump` | `u8` | PDA bump. |
+
+## Enums and codes
+
+| Enum | Values |
+|---|---|
+| `LineState` | `Approved`, `Active`, `Frozen`, `Called`, `Delinquent`, `Defaulted`, `Closed` |
+| `FreezeReason` | `None`, `StaleData`, `Harbormaster`, `Council` |
+| `ChangeKind` | `RaiseLimit`, `RestoreFactor` |
+| `tranche` argument (`deposit`, `redeem`) | `0` Senior, `1` Fender |
+| `action` argument (`tighten`) | `0` Freeze, `1` CutFactor, `2` MarginCall |

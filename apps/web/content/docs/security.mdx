@@ -1,0 +1,70 @@
+---
+title: Security model
+description: Who can do what, which changes wait on a public timelock, the durable-nonce guard, and what v0 still depends on.
+---
+
+## Roles
+
+Every privileged action in Bollard is tied to a key stored in the Pool account. The program checks the signer on each instruction; there are no off-chain permissions.
+
+| Role | Key | Can | Cannot |
+|---|---|---|---|
+| **Risk Council** | `pool.authority` | Open lines, queue limit and factor changes, restore frozen lines, declare default, tighten, pause and unpause, withdraw protocol fees. | Move lender cash or collateral to itself, or make a queued change take effect before its `eta`. |
+| **Guardian** | `pool.guardian` | Pause deposits and draws. | Unpause, or anything else. |
+| **Harbormaster** | `pool.harbormaster` | Post attestations; freeze, cut the availability factor, margin-call. | Loosen anything. See [Harbormaster](/docs/harbormaster#the-tighten-only-rule). |
+| **Borrower** | `line.borrower` | Draw to its `draw_wallet`; withdraw its collateral within the checks. | Draw to any other wallet, or past any of the [draw checks](/docs/borrowers#every-draw-check). |
+| **Anyone** | | Activate lines after the timelock, post collateral, repay, run `crank`, execute matured changes. | Anything that moves value out of the pool. |
+
+On devnet the Risk Council is a single deployer key. Moving it to a Squads multisig vault is planned. <Planned />
+
+## Token and vault authorities
+
+- The cash vault (`["cash", pool]`) and every collateral vault (`["collateral", line]`) are token accounts owned by program PDAs. Only program instructions can move their USDC.
+- The Senior and Fender mints have the pool PDA as mint authority and **no freeze authority**. Nobody can freeze lender tokens.
+- Protocol fees are tracked as `fees_owed`. `withdraw_fees` can move at most that amount, and only to the council's own USDC account.
+
+## Timelocked loosening
+
+Tightening is immediate. Loosening waits `loosen_timelock`: 72 hours by default, 120 seconds on the devnet demo pool so the demo can show a full cycle.
+
+| Loosening change | How it is delayed |
+|---|---|
+| Opening a line | `open_line` creates it Approved with `activates_at = now + loosen_timelock`. Nobody can draw until then. |
+| Raising a limit | `queue_change(RaiseLimit, value)` creates a public `PendingChange` with `eta = now + loosen_timelock`. Anyone can `execute_change` after `eta`. |
+| Restoring the availability factor | `queue_change(RestoreFactor, value)`, same rules, value at most 10,000. |
+
+Pending changes are ordinary accounts, so [Lookthrough](/docs/lookthrough) shows each one with a countdown. Lenders who disagree have the whole window to redeem, subject to the cash buffer.
+
+Two council instructions loosen immediately, and both are guarded against pre-signing (below):
+
+- `council_restore` returns a **Frozen** line to Active and resets its factor to 100%. It cannot raise a limit or clear a margin call.
+- `set_paused` with `false` unpauses deposits or draws. Only the council can unpause; the Guardian can only pause.
+
+## The durable-nonce guard
+
+A normal Solana transaction expires about a minute after it is signed, because it names a recent blockhash. A **durable-nonce** transaction does not expire: it starts with a System Program `AdvanceNonceAccount` instruction and can be signed today and submitted weeks later.
+
+That is the mechanism behind the Drift loss. On 1 Apr 2026 Drift lost about $285M after two of five Security Council signers were socially engineered into pre-signing durable-nonce transactions, on a 2-of-5 council with no timelock (BlockSec, 3 Apr 2026; CoinDesk, 2 Apr 2026). Kamino's lending program has rejected admin instructions in transactions containing `AdvanceNonceAccount` since v1.24.0, July 2026 (Kamino-Finance/klend on GitHub).
+
+Bollard's council instructions carry the same guard. Each reads the instructions sysvar and fails with `DurableNonceForbidden` if instruction 0 of the transaction is a System Program `AdvanceNonceAccount` (System instruction discriminator 4, a little-endian `u32`). Every instruction the council signs runs the guard, including `council_restore`, `declare_default`, `queue_change`, `set_paused` and `withdraw_fees`.
+
+What this buys: a council signer cannot be tricked into signing something today that an attacker submits later. Every council action has to be signed and sent within the normal blockhash window, by people who can see the current state.
+
+What it does not buy: protection from a signer who signs a harmful transaction in real time. That is what the timelock, the multisig and Lookthrough are for.
+
+## Fails closed
+
+| If | Then |
+|---|---|
+| Harbormaster stops attesting | Draws fail after `max_attestation_age`; anyone can `crank` stale lines into Frozen. |
+| A borrower ignores a margin call | `crank` makes the line Delinquent and books the loss in NAV; no council action is needed. |
+| Something looks wrong pool-wide | The Guardian can pause deposits and draws in one transaction; repayments and redemptions keep working. |
+
+## What v0 still depends on
+
+Bollard is a hackathon build on devnet. Be clear about what you are trusting:
+
+- **One council key.** On devnet the pool authority is a single deployer key. A Squads multisig is planned. <Planned />
+- **Program upgrades.** Whoever holds the program's upgrade authority can change the code. Check it with `solana program show CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi --url devnet`.
+- **Harbormaster's view.** It reads Solana only, and its reports are only as good as their inputs.
+- **No audit.** The program is tested with LiteSVM in the repository but has not been externally audited.

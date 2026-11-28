@@ -1,0 +1,58 @@
+---
+title: Loss order
+description: Who loses first when a line fails, when the loss shows up in NAV, and a worked example on a $20M pool.
+---
+
+When a borrower fails, losses are taken in this order:
+
+1. **The borrower's collateral.** It already sits in a vault the program controls and moves into the pool's cash at default.
+2. **Fender.** Its value absorbs the rest of the loss until it reaches zero.
+3. **Senior.** Only the part of a loss that exceeds Fender's whole value reaches Senior.
+
+Nobody runs this waterfall by hand. It falls out of the value formulas: Senior is worth `min(senior_claim, pool_value)`, so any drop in pool value comes out of Fender first.
+
+## When the loss is booked
+
+The loss reaches NAV when a line becomes **Delinquent**, not when the council declares default. That way a lender cannot redeem at a stale price while everyone can see a loss coming.
+
+| Step | What happens on-chain | Effect on pool value |
+|---|---|---|
+| Margin call | Harbormaster or the council calls the line, or `crank` finds collateral under the call ratio. `call_deadline = now + cure_window`. | None |
+| Deadline passes | `crank` moves the line to Delinquent and books `booked_loss = unsecured` (debt minus collateral) into `pool.expected_loss`. | Falls by the unsecured amount |
+| Repaid in full | If the borrower repays everything while Delinquent, the booked loss is released and the line returns to Active. | Rises back |
+| Default declared | `declare_default` moves the collateral into the cash vault, writes off principal and interest, and removes the booked loss from `expected_loss`. | Unchanged: the loss was already counted |
+
+## Worked example: a $20M pool
+
+The numbers below are illustrative. They are not pool data and do not describe a real borrower.
+
+Start with a pool worth $20,000,000: a Senior claim of $16,000,000 and $4,000,000 of Fender, which puts Fender exactly at its 20% minimum. Ignore interest and Senior accrual so only the loss moves the numbers.
+
+**Line A** has drawn $3,000,000 and holds $1,050,000 of collateral, exactly its 35% minimum. When it drew, its unsecured debt of $1,950,000 was below Fender's $4,000,000, so the draw passed.
+
+Harbormaster's attestation then shows the desk's equity below its covenant, and it margin-calls the line. The desk does not cure within the cure window. `crank` moves Line A to Delinquent and books $1,950,000 of expected loss. Pool value drops to $18,050,000. Senior is still owed $16,000,000 and receives all of it; Fender falls to $2,050,000.
+
+When the council declares default, $1,050,000 of collateral moves into the cash vault, $3,000,000 of principal is written off and the $1,950,000 booking is released. Pool value stays at $18,050,000.
+
+**Line B** shows the limit of the protection. It also passed its draw checks, with $3,050,000 unsecured against Fender's $4,000,000 at the time it drew. If it fails too, total losses reach $5,000,000, more than Fender's whole value. Fender goes to zero and Senior absorbs the last $1,000,000.
+
+<LossWaterfall
+  senior={16000000}
+  fender={4000000}
+  scenarios={[
+    { label: "Line A delinquent: $1.95M booked", loss: 1950000 },
+    { label: "Lines A and B lost: $5.00M", loss: 5000000 },
+  ]}
+/>
+
+## What protects Senior, and what does not
+
+| Protection | Holds when | Does not cover |
+|---|---|---|
+| Fender minimum (20%) | Each Senior deposit and Fender redemption. | Losses after the fact. Fender can fall below 20%. |
+| Unsecured ≤ Fender | Each draw and collateral withdrawal, per line. | Several lines failing together. The check never adds lines up. |
+| Collateral minimum | Each draw and collateral withdrawal. | A borrower whose other assets disappear. Collateral covers only part of the debt by design. |
+| Cash buffer | Each draw and redemption. | Losses. It protects liquidity, not value. |
+| Margin call, freeze, factor cut | Whenever Harbormaster or the council acts. | Anything Harbormaster cannot see. In v0 it sees Solana wallets only. |
+
+Senior is protected, not guaranteed. A run of correlated failures large enough to wipe out Fender reaches Senior, and Lookthrough shows the numbers that tell you how close that is: each line's unsecured debt next to Fender's value.

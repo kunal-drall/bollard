@@ -1,0 +1,69 @@
+---
+title: Senior and Fender
+description: Two share tokens over one pool. Senior is paid first and grows at a target rate; Fender takes losses first and keeps the rest. Both are priced by NAV.
+---
+
+A fender is the buffer hung between a hull and the quay: it takes the knocks so the ship does not. Bollard's first-loss tranche does the same job for Senior.
+
+| | Senior | Fender |
+|---|---|---|
+| Token | `blUSDC` | `bfUSDC` |
+| Mint PDA | `["senior", pool]` | `["fender", pool]` |
+| Paid | First | Last |
+| Earns | Its claim grows at `senior_target_bps`, 7% a year by default | Everything the pool makes beyond Senior's claim |
+| Loses | Only after Fender's value reaches zero | First, from the first dollar of loss |
+| Deposit limit | Fails if Fender would drop below 20% of pool value | None |
+| Redeem limit | Cash buffer | Cash buffer, and Fender must stay at 20% while Senior shares exist |
+
+Both mints have 6 decimals, like USDC. Their mint authority is the pool PDA and they have **no freeze authority**, so nobody can freeze a lender's tokens.
+
+## How value splits
+
+```text
+senior_value = min(senior_claim, pool_value)
+fender_value = pool_value − senior_value
+```
+
+Senior holds a claim, measured in USDC. Every time the pool is touched, the claim grows:
+
+```text
+senior_claim += senior_claim × senior_target_bps × dt / (10,000 × 31,536,000)
+```
+
+where `dt` is the seconds since the last update. Senior receives its claim as long as the pool is worth at least that much. Fender receives everything else.
+
+<Callout title="Fender pays for Senior's target">
+  Senior's claim grows whether or not borrowers are paying enough interest. If the pool earns less than Senior's
+  target, for example while most of it sits in cash, the difference comes out of Fender's value. Fender earns more
+  than Senior when lines are drawn and paying; it can earn less when they are not.
+</Callout>
+
+## NAV
+
+Each tranche's price per share is its value divided by its supply:
+
+```text
+nav = value / supply      (1.0 when supply is 0)
+```
+
+Deposits and redemptions trade at NAV, so a newcomer neither dilutes nor subsidises existing holders:
+
+```text
+shares_minted = amount × supply / value
+usdc_paid     = shares × value / supply
+```
+
+For example, if Fender has 4,000,000 shares and is worth 4,100,000 USDC, its NAV is 1.025. Depositing 1,025 USDC mints 1,000 bfUSDC; redeeming those 1,000 shares later pays whatever 1,000 shares are worth then.
+
+## The Fender minimum
+
+Senior is only protected while there is Fender beneath it. Two rules keep Fender at least `min_fender_bps` (20% by default) of pool value:
+
+- A **Senior deposit** fails if Fender would be under 20% of pool value afterwards.
+- A **Fender redemption** fails if Fender would be under 20% afterwards, while any Senior shares exist.
+
+Both rules apply at the moment of the transaction. Losses after that can still take Fender below 20%; when they do, new Senior deposits stop until Fender is rebuilt.
+
+## Senior as collateral elsewhere
+
+Senior is designed to be a plain SPL token that other protocols can accept. Listing `blUSDC` as collateral in an isolated Kamino market is on the [roadmap](/docs/roadmap). <Planned />

@@ -1,0 +1,167 @@
+/*
+ * Docs-only stylesheet: Fumadocs UI themed with the Load tokens from globals.css.
+ *
+ * Imported by src/app/docs/layout.tsx and nowhere else. Next keeps a stylesheet loaded
+ * after a client-side navigation away from the route that imported it, so nothing in
+ * this file may restyle the app:
+ *   - shared :root variables (fonts) get exactly the values globals.css gives them;
+ *   - Fumadocs colours live in their own --color-fd-* namespace and point at Load tokens;
+ *   - every visual override is scoped to Fumadocs nodes (#nd-*) and its portals.
+ */
+/* Same layer order as globals.css, whichever stylesheet the browser sees first. */
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+/* Only Fumadocs' own class list (declared by its preset); the app's classes come from globals.css. */
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@import "fumadocs-ui/css/preset.css";
+
+@theme {
+  --font-sans: var(--font-funnel-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-martian-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-display: var(--font-funnel-display), "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Fumadocs palette -> Load. Light and dark follow the Load tokens, so no .dark block is needed. */
+@theme static {
+  --color-fd-background: var(--concrete);
+  --color-fd-foreground: var(--ink);
+  --color-fd-muted: var(--slab);
+  --color-fd-muted-foreground: var(--steel);
+  --color-fd-popover: var(--slab);
+  --color-fd-popover-foreground: var(--ink);
+  --color-fd-card: var(--slab);
+  --color-fd-card-foreground: var(--ink);
+  /* Fumadocs paints every element's default border with this. Outside the docs it stays
+     Tailwind's currentColor; the docs scope below sets it to the seam. */
+  --color-fd-border: currentColor;
+  --color-fd-primary: var(--rope-ink);
+  --color-fd-primary-foreground: var(--concrete);
+  --color-fd-secondary: var(--slab);
+  --color-fd-secondary-foreground: var(--ink);
+  --color-fd-accent: var(--seam);
+  --color-fd-accent-foreground: var(--ink);
+  --color-fd-ring: var(--rope);
+  --color-fd-overlay: rgb(12 13 14 / 0.45);
+  --color-fd-info: var(--rope);
+  --color-fd-warning: var(--warn);
+  --color-fd-error: var(--breach);
+  --color-fd-success: var(--ok);
+  --color-fd-idea: var(--rope);
+  --color-fd-diff-remove: color-mix(in srgb, var(--breach) 12%, transparent);
+  --color-fd-diff-remove-symbol: var(--breach);
+  --color-fd-diff-add: color-mix(in srgb, var(--ok) 12%, transparent);
+  --color-fd-diff-add-symbol: var(--ok);
+}
+
+/* ------------------------------------------------------------------------------------
+ * Load overrides. Unlayered on purpose: Fumadocs' typography and panels are emitted in
+ * the utilities layer, and these must win over them. Scoped to the docs layout, the
+ * mobile drawer and Radix portals (search dialog, popovers).
+ * ---------------------------------------------------------------------------------- */
+
+:where(#nd-docs-layout, #nd-sidebar-mobile, [data-radix-popper-content-wrapper], [role="dialog"]) {
+  --color-fd-border: var(--seam);
+  /* Square or 2px corners on surfaces. rounded-full (chips, dots) is left alone. */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 2px;
+  --radius-lg: 2px;
+  --radius-xl: 2px;
+  --radius-2xl: 2px;
+  --radius-3xl: 2px;
+}
+
+/* No drop shadows and no glass: surfaces carry a 1px seam. Rings (focus) are untouched. */
+:where(#nd-docs-layout, #nd-sidebar-mobile, [data-radix-popper-content-wrapper], [role="dialog"]),
+:where(#nd-docs-layout, #nd-sidebar-mobile, [data-radix-popper-content-wrapper], [role="dialog"]) * {
+  --tw-shadow: 0 0 #0000;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* The search dialog's scrim is portaled into <body> right before the dialog. */
+body > [data-state]:has(+ [role="dialog"]) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+/* Translucent bars and popovers become solid once the blur is gone. */
+:where(#nd-subnav[data-transparent="false"], [data-toc-popover] > header) {
+  background-color: var(--concrete);
+}
+:where([data-radix-popper-content-wrapper]) > * {
+  background-color: var(--slab);
+}
+
+/* Type: Funnel Display for headings, Funnel Sans for text, Martian Mono for labels and data. */
+:where(#nd-docs-layout) {
+  font-family: var(--font-sans);
+}
+:where(#nd-page) :where(h1, h2, h3, h4):not(:where(.not-prose, .not-prose *)) {
+  font-family: var(--font-display);
+  letter-spacing: -0.03em;
+  font-weight: 600;
+}
+:where(#nd-page) .prose :where(h2):not(:where(.not-prose, .not-prose *)) {
+  margin-top: 2.6em;
+  padding-top: 1.1em;
+  border-top: 1px solid var(--seam);
+}
+:where(#nd-page) .prose {
+  --tw-prose-body: var(--ink);
+  --tw-prose-headings: var(--ink);
+  --tw-prose-bold: var(--ink);
+  --tw-prose-links: var(--rope-ink);
+  --tw-prose-counters: var(--steel);
+  --tw-prose-bullets: var(--steel);
+  --tw-prose-quotes: var(--ink);
+  --tw-prose-quote-borders: var(--rope);
+  --tw-prose-captions: var(--steel);
+  --tw-prose-code: var(--ink);
+  --tw-prose-hr: var(--seam);
+  --tw-prose-th-borders: var(--ink);
+  --tw-prose-td-borders: var(--seam);
+}
+:where(#nd-page) .prose :where(a):not(:where(.not-prose, .not-prose *)) {
+  color: var(--rope-ink);
+  text-decoration-color: color-mix(in srgb, var(--rope) 45%, transparent);
+  text-underline-offset: 3px;
+}
+:where(#nd-page) .prose :where(a):not(:where(.not-prose, .not-prose *)):hover {
+  text-decoration-color: var(--rope);
+}
+:where(#nd-page) .prose :where(code):not(:where(pre code, .not-prose, .not-prose *)) {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--seam);
+  border-radius: 2px;
+  background: var(--slab);
+}
+:where(#nd-page) .prose :where(th):not(:where(.not-prose, .not-prose *)) {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--steel);
+  text-align: start;
+  vertical-align: bottom;
+}
+:where(#nd-page) .prose :where(td):not(:where(.not-prose, .not-prose *)) {
+  font-variant-numeric: tabular-nums;
+  vertical-align: top;
+}
+:where(#nd-page) .prose :where(table):not(:where(.not-prose, .not-prose *)) {
+  font-size: 0.875rem;
+}
+:where(#nd-page) .prose :where(pre, pre code) {
+  font-family: var(--font-mono);
+}
+
+/* Sidebar section separators (Fumadocs renders them as <p class="inline-flex ...">) read as Load labels. */
+:where(#nd-sidebar, #nd-sidebar-mobile) p:where(.inline-flex) {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--steel);
+}

@@ -1,0 +1,85 @@
+---
+title: Borrowers
+description: How a trading firm gets a line, the covenants it agrees to, every check a draw must pass, and what happens on a margin call, a cure and a default.
+---
+
+Bollard lends to vetted trading firms. A firm gets one or more credit lines, keeps part of each line secured with USDC collateral, and draws USDC to a wallet it named in advance.
+
+## Onboarding
+
+The program does not vet anyone. The Risk Council reviews a firm off-chain and, if it approves, opens a line with `open_line`. On devnet, every line belongs to a fictional demo desk created by the seed script and labelled "Devnet demo desk".
+
+What the council fixes when it opens a line:
+
+| Parameter | What it means for you |
+|---|---|
+| `borrower` | The wallet that signs your draws and collateral withdrawals. A Squads vault works. |
+| `draw_wallet` | Where drawn USDC goes. The program refuses any other destination. |
+| `limit` | Your SWL: the most principal the line can carry. |
+| `rate_bps` | Your fixed APR. |
+| `min_collateral_bps` | Collateral you need, as a share of debt, to draw or withdraw collateral. |
+| `call_collateral_bps` | The ratio below which the line is margin-called. |
+| `min_equity` | The equity Harbormaster must attest for you to draw. |
+| `maturity` | Draws stop at this time. |
+
+You also tell the council which Solana wallets hold your trading equity. Harbormaster reads those wallets in v0; see [Harbormaster](/docs/harbormaster).
+
+A new line starts **Approved**. After `loosen_timelock` (72 hours; 120 seconds on the devnet demo pool), anyone can call `activate_line` and it becomes **Active**.
+
+## Collateral
+
+- **Post** with `post_collateral(amount)`. Anyone can post, including while a line is frozen or called. In v0 collateral is USDC only.
+- **Withdraw** with `withdraw_collateral(amount)`, signed by the borrower, only while the line is Active, and only if the line still meets its minimum collateral ratio and its unsecured debt is still within Fender's value afterwards.
+
+## Every draw check
+
+`draw(amount)` is signed by the borrower. Before any USDC moves, the destination must be a USDC token account owned by `draw_wallet`. Then the program runs these checks in this order, and each one fails with its own error code. The [Borrow](/app/borrow) page shows all of them live for your line, as a pass/fail checklist.
+
+| # | Check | Passes when | If it fails |
+|---|---|---|---|
+| 1 | Line is Active | `state == Active` | Wait for activation, cure a call, or ask the council to restore a freeze. |
+| 2 | Before maturity | `now < maturity` | The line has matured; no new draws. |
+| 3 | Draws not paused | `!paused_draws` | The Guardian paused draws pool-wide. |
+| 4 | Within available limit | `principal + amount ≤ limit × avail_factor_bps / 10,000` | Draw less. Harbormaster may have cut the factor. |
+| 5 | Collateral ratio after the draw | `collateral × 10,000 ≥ (debt + amount) × min_collateral_bps` | Post collateral or draw less. |
+| 6 | Fresh attestation | `now − last_attestation ≤ max_attestation_age` | Wait for Harbormaster's next attestation. |
+| 7 | Equity covenant | `last_equity ≥ min_equity` | Your attested equity is below the covenant. |
+| 8 | Unsecured within Fender | `unsecured_after ≤ fender_value` | Post collateral or draw less; Fender is smaller than your unsecured debt would be. |
+| 9 | Pool keeps its buffer | `cash_after − fees_owed ≥ buffer` | The pool is short of free cash. Draw less or wait. |
+
+Error names and codes are listed under [Errors and events](/docs/program/errors-and-events).
+
+## Repaying
+
+`repay(amount)` can be sent by anyone. It pays accrued interest first, then principal. Repaying is also how a margin call is cured and how a delinquent line returns to Active.
+
+## Margin calls
+
+A line is **Called** when:
+
+- Harbormaster or the council sends `tighten` with MarginCall, for example after an attestation shows equity below your covenant; or
+- anyone runs `crank` and finds `collateral × 10,000 < debt × call_collateral_bps`.
+
+The call sets `call_deadline = now + cure_window`: 48 hours by default, 300 seconds on the devnet demo pool. A called line cannot draw or withdraw collateral.
+
+## Cure
+
+Bring the line back to at least `min_collateral_bps`, or repay it in full, before the deadline. The program checks the cure when `repay` runs: if the line is at or above its minimum ratio afterwards, or owes nothing, it returns to Active and the deadline is cleared. If you cure by posting collateral, follow with a repayment of any size so the check runs.
+
+A margin call on a line that already meets its minimum ratio is cured by any repayment.
+
+## Default
+
+If the deadline passes, anyone can run `crank` to move the line to **Delinquent**. The unsecured part of your debt is booked as an expected loss, and lenders' NAV drops at once.
+
+- If you repay in full while Delinquent, the booking is released and the line returns to Active.
+- Otherwise the council can send `declare_default`. Your collateral moves into the pool's cash vault, the remaining principal and interest are written off, and the loss falls on Fender, then Senior.
+
+Bollard v0 does not pursue a defaulted borrower on-chain. What happens off-chain is outside the program.
+
+## Freezes
+
+A frozen line cannot draw or withdraw collateral.
+
+- **Stale data.** If Harbormaster has not attested within `max_attestation_age`, anyone can `crank` the line into Frozen. The next attestation unfreezes it.
+- **Harbormaster or council freeze.** Only the council can lift it, with `council_restore`, which also resets your availability factor to 100%.

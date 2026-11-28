@@ -1,0 +1,48 @@
+---
+title: Line states
+description: The seven states a credit line can be in, what each allows, and exactly what moves a line between them.
+---
+
+| State | Meaning | Draw | Withdraw collateral | Repay, post collateral |
+|---|---|---|---|---|
+| <StateChip state="Approved" /> | Opened by the council, waiting out the timelock. | No | No | Post collateral (nothing to repay yet) |
+| <StateChip state="Active" /> | In use. | Yes, if every check passes | Yes, if checks still pass after | Yes |
+| <StateChip state="Frozen" /> | Stopped by stale data, Harbormaster or the council. | No | No | Yes |
+| <StateChip state="Called" /> | Margin-called. The borrower has until `call_deadline` to cure. | No | No | Yes |
+| <StateChip state="Delinquent" /> | Missed the deadline. The unsecured amount is booked as an expected loss. | No | No | Yes |
+| <StateChip state="Defaulted" /> | Written off. Collateral has moved to the pool and the debt is zeroed. | No | No | Nothing left to repay |
+| <StateChip state="Closed" /> | Reserved for a wound-down line. No v0 instruction moves a line here. | No | No | n/a |
+
+<LineStateFlow />
+
+## Every transition
+
+| From | To | Instruction | Who can send it |
+|---|---|---|---|
+| Approved | Active | `activate_line`, once `now ≥ activates_at` | Anyone |
+| Active | Frozen | `tighten` Freeze | Harbormaster or council |
+| Active | Frozen | `crank`, when the last attestation is older than `max_attestation_age` | Anyone |
+| Frozen | Active | `post_attestation`, only if the freeze reason was stale data | Harbormaster |
+| Frozen | Active | `council_restore`, any freeze reason; also resets the availability factor to 100% | Council |
+| Active or Frozen | Called | `tighten` MarginCall | Harbormaster or council |
+| Active or Frozen | Called | `crank`, when `collateral × 10,000 < debt × call_collateral_bps` | Anyone |
+| Called | Active | `repay`, when the line is back at or above `min_collateral_bps` or debt is zero | Anyone |
+| Called | Delinquent | `crank`, once `now > call_deadline`; books the unsecured amount as expected loss | Anyone |
+| Delinquent | Active | `repay` that brings debt to zero; releases the booked loss | Anyone |
+| Delinquent | Defaulted | `declare_default` | Council |
+
+## Why a line is frozen
+
+A frozen line records why, in `frozen_by`:
+
+| Reason | Set by | Cleared by |
+|---|---|---|
+| `StaleData` | `crank`, when attestations stop | The next `post_attestation`, or `council_restore` |
+| `Harbormaster` | Harbormaster's `tighten` Freeze | `council_restore` only |
+| `Council` | The council's `tighten` Freeze | `council_restore` only |
+
+Harbormaster can clear only the freeze that its own silence caused. Everything else needs the council.
+
+## Curing a margin call
+
+A called line returns to Active when a `repay` runs and the line is at or above its minimum collateral ratio, or owes nothing. In v0 this check runs inside `repay`. A borrower who cures by posting collateral should follow it with a repayment, of any size, so the program re-checks the line.

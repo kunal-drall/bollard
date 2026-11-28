@@ -1,0 +1,29 @@
+---
+title: Roadmap
+description: What the devnet build does today and what is planned for v1. Nothing on this page beyond v0 is built yet.
+---
+
+## v0: this devnet build
+
+Running on Solana devnet. <Live />
+
+- One pool with Senior and Fender tranches, priced by NAV, with the Fender minimum and the cash buffer.
+- Part-secured credit lines with USDC collateral and nine on-chain draw checks.
+- Harbormaster attestations with memo-backed report hashes, and the tighten-only rule.
+- Timelocked loosening, the durable-nonce guard, and a Guardian that can only pause.
+- Lookthrough, a lender console, a borrower console, a council console and a test USDC faucet.
+- Fictional demo desks seeded on devnet, labelled "Devnet demo desk".
+
+## v1: planned
+
+Designed, not built. <Planned />
+
+| Item | What it changes | Why |
+|---|---|---|
+| **SOL and LST collateral via Pyth** | Lines can post SOL and liquid staking tokens as collateral, valued with Pyth prices. | A firm holding SOL or LSTs would otherwise have to sell into USDC to post collateral. It also brings in an oracle, which needs its own checks. |
+| **Token ACL for Fender** | `bfUSDC` becomes a permissioned token using Solana's Token ACL program, live on mainnet at `TACLkU6CiCdkQN2MjoyDkVg2yAH9zkxiHDsiztQ52TP` (solana.com/docs/tokenization/token-acl). | Lets the pool control who holds the first-loss tranche, while Senior stays a plain SPL token. |
+| **Squads council** | `pool.authority` moves from one deployer key to a Squads multisig vault. | No single key should restore lines, declare defaults or queue limit changes. |
+| **Exchange API connectors** | Harbormaster reads exchange balances through read-only API access and includes them in its signed report. | v0 sees Solana wallets only, while trading firms also hold equity on exchanges. |
+| **Kamino isolated market** | An isolated Kamino market that accepts `blUSDC` as collateral, handed to the Squads council. Anyone can deploy one with the kamino-manager CLI (docs.kamino.com/curators/markets). | Makes Senior useful beyond holding it, which is what it is designed for. |
+
+No dates are attached to v1. These docs mark each item as built when it ships.

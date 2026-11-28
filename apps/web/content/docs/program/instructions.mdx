@@ -1,0 +1,297 @@
+---
+title: Instructions
+description: All eighteen instructions of the bollard program, with signer, arguments, accounts created, checks in order and effects.
+---
+
+Every instruction that touches a line accrues its interest first (`accrue_line`), and every instruction that touches the pool accrues Senior's claim first (`accrue_pool`). Every state change emits an Anchor event; names and fields are in [Errors and events](/docs/program/errors-and-events), along with the error code for each failed check below.
+
+Where the program's IDL was available at build time, each instruction also lists its accounts, signers and PDA seeds as generated from the IDL.
+
+| Instruction | Signer | Purpose |
+|---|---|---|
+| [`initialize_pool`](#initialize_pool) | authority | Create the pool, cash vault and both mints. |
+| [`deposit`](#deposit) | lender | USDC in, Senior or Fender shares out at NAV. |
+| [`redeem`](#redeem) | lender | Shares in, USDC out at NAV. |
+| [`open_line`](#open_line) | authority | Create a line in Approved. |
+| [`activate_line`](#activate_line) | anyone | Approved → Active after the timelock. |
+| [`post_collateral`](#post_collateral) | anyone | USDC into a line's collateral vault. |
+| [`withdraw_collateral`](#withdraw_collateral) | borrower | USDC out of the collateral vault, within the checks. |
+| [`draw`](#draw) | borrower | Borrow USDC to the draw wallet. |
+| [`repay`](#repay) | anyone | Pay interest, then principal; cure calls. |
+| [`post_attestation`](#post_attestation) | harbormaster | Record equity and the report hash. |
+| [`tighten`](#tighten) | harbormaster or authority | Freeze, cut the factor, or margin-call. |
+| [`council_restore`](#council_restore) | authority | Unfreeze a line and reset its factor. |
+| [`crank`](#crank) | anyone | Apply stale-data freezes, calls and delinquency. |
+| [`declare_default`](#declare_default) | authority | Write off a delinquent line. |
+| [`queue_change`](#queue_change) | authority | Queue a timelocked limit or factor change. |
+| [`execute_change`](#execute_change) | anyone | Apply a queued change after its `eta`. |
+| [`set_paused`](#set_paused) | guardian or authority | Pause or unpause deposits and draws. |
+| [`withdraw_fees`](#withdraw_fees) | authority | Withdraw protocol fees. |
+
+## Pool setup
+
+### `initialize_pool`
+
+| | |
+|---|---|
+| Signer | `authority`, recorded as `pool.authority` |
+| Arguments | `params`: `guardian`, `harbormaster`, `senior_target_bps`, `protocol_fee_bps`, `buffer_bps`, `min_fender_bps`, `max_attestation_age`, `loosen_timelock`, `cure_window` |
+| Creates | Pool `["pool", usdc_mint]`, cash vault `["cash", pool]`, Senior mint `["senior", pool]`, Fender mint `["fender", pool]` |
+
+Creates the pool for one USDC mint. The cash vault's authority is the pool. Both mints have 6 decimals, the pool as mint authority and no freeze authority.
+
+<IdlInstruction name="initialize_pool" />
+
+## Lenders
+
+### `deposit`
+
+| | |
+|---|---|
+| Signer | lender |
+| Arguments | `tranche: u8` (0 Senior, 1 Fender), `amount: u64` |
+| Creates | The lender's share token account, if missing |
+
+Checks:
+
+1. Deposits are not paused (`!paused_deposits`).
+2. For Senior: after the deposit, Fender is at least `min_fender_bps` of pool value.
+
+Effect: moves `amount` USDC from the lender to the cash vault and mints `amount × supply / value` shares of the chosen tranche (one-for-one when supply is 0).
+
+<IdlInstruction name="deposit" />
+
+### `redeem`
+
+| | |
+|---|---|
+| Signer | lender |
+| Arguments | `tranche: u8`, `shares: u64` |
+
+Checks:
+
+1. Cash after the payment is at least the buffer, unless `total_principal_out == 0`.
+2. For Fender, while Senior supply is above zero: Fender stays at least `min_fender_bps` of pool value.
+
+Effect: burns `shares` and pays `shares × value / supply` USDC from the cash vault.
+
+<IdlInstruction name="redeem" />
+
+## Lines
+
+### `open_line`
+
+| | |
+|---|---|
+| Signer | `authority`. Council instruction: the durable-nonce guard applies. |
+| Arguments | `params`: `borrower`, `draw_wallet`, `label`, `limit`, `rate_bps`, `min_collateral_bps`, `call_collateral_bps`, `min_equity`, `maturity` |
+| Creates | Line `["line", pool, line_id]` with the next id from `pool.line_count`, and its collateral vault `["collateral", line]` |
+
+Effect: the line starts in **Approved** with `activates_at = now + loosen_timelock` and `avail_factor_bps = 10,000`.
+
+<IdlInstruction name="open_line" />
+
+### `activate_line`
+
+| | |
+|---|---|
+| Signer | anyone |
+| Arguments | none |
+
+Checks: the line is Approved and `now ≥ activates_at`. Effect: Approved → **Active**.
+
+<IdlInstruction name="activate_line" />
+
+### `post_collateral`
+
+| | |
+|---|---|
+| Signer | anyone (the payer of the USDC) |
+| Arguments | `amount: u64` |
+
+Effect: moves `amount` USDC into the line's collateral vault and adds it to `line.collateral`. Posting collateral does not by itself end a margin call; see [`repay`](#repay).
+
+<IdlInstruction name="post_collateral" />
+
+### `withdraw_collateral`
+
+| | |
+|---|---|
+| Signer | `line.borrower` |
+| Arguments | `amount: u64` |
+
+Checks:
+
+1. The line is Active.
+2. After the withdrawal, `collateral × 10,000 ≥ debt × min_collateral_bps`.
+3. After the withdrawal, `unsecured ≤ fender_value`.
+
+Effect: moves `amount` USDC out of the collateral vault and reduces `line.collateral`.
+
+<IdlInstruction name="withdraw_collateral" />
+
+### `draw`
+
+| | |
+|---|---|
+| Signer | `line.borrower` |
+| Arguments | `amount: u64` |
+
+The destination must be a token account of the pool's USDC mint, owned by `line.draw_wallet`. Then, in order, each with its own error:
+
+1. `state == Active`
+2. `now < maturity`
+3. `!paused_draws`
+4. `principal + amount ≤ limit × avail_factor_bps / 10,000`
+5. `collateral × 10,000 ≥ (debt + amount) × min_collateral_bps`
+6. `now − last_attestation ≤ max_attestation_age`
+7. `last_equity ≥ min_equity`
+8. `unsecured_after ≤ fender_value`
+9. `cash_after − fees_owed ≥ buffer`
+
+Effect: adds `amount` to `principal` and `total_principal_out` and moves `amount` USDC from the cash vault to the destination.
+
+<IdlInstruction name="draw" />
+
+### `repay`
+
+| | |
+|---|---|
+| Signer | anyone |
+| Arguments | `amount: u64` |
+
+Effect:
+
+1. Pays accrued interest first, then principal, from the payer to the cash vault.
+2. Adds `interest_paid × protocol_fee_bps / 10,000` to `fees_owed`.
+3. If the line is **Called** and is now at or above `min_collateral_bps`, or owes nothing: returns to Active and clears `call_deadline`.
+4. If the line is **Delinquent** and owes nothing: releases `booked_loss` from `pool.expected_loss` and returns to Active.
+
+<IdlInstruction name="repay" />
+
+## Harbormaster
+
+### `post_attestation`
+
+| | |
+|---|---|
+| Signer | `pool.harbormaster` |
+| Arguments | `equity: u64`, `report_hash: [u8; 32]` |
+
+Effect: sets `last_attestation = now`, `last_equity = equity`, `last_report_hash = report_hash`. If the line is frozen with `frozen_by = StaleData`, it returns to Active.
+
+By convention the same transaction carries the report JSON in a Memo instruction, and `report_hash` is its SHA-256. See [Harbormaster](/docs/harbormaster#signed-memo-backed-reports).
+
+<IdlInstruction name="post_attestation" />
+
+### `tighten`
+
+| | |
+|---|---|
+| Signer | `pool.harbormaster` or `pool.authority`. When the council signs, the durable-nonce guard applies. |
+| Arguments | `action: u8`, `value: u16` (used by CutFactor) |
+
+| Action | Effect | Check |
+|---|---|---|
+| `0` Freeze | Active → Frozen; `frozen_by` = Harbormaster or Council, by signer | Line is Active |
+| `1` CutFactor | `avail_factor_bps = value` | `value < avail_factor_bps` and `value ≥ 2,000` |
+| `2` MarginCall | Active or Frozen → Called; `call_deadline = now + cure_window` | Line is Active or Frozen |
+
+`tighten` never loosens anything.
+
+<IdlInstruction name="tighten" />
+
+## Council
+
+### `council_restore`
+
+| | |
+|---|---|
+| Signer | `pool.authority`. Durable-nonce guard. |
+| Arguments | none |
+
+Checks: the line is Frozen, for any reason. Effect: Frozen → Active, `frozen_by = None`, `avail_factor_bps = 10,000`.
+
+<IdlInstruction name="council_restore" />
+
+### `declare_default`
+
+| | |
+|---|---|
+| Signer | `pool.authority`. Durable-nonce guard. |
+| Arguments | none |
+
+Checks: the line is Delinquent. Effect:
+
+1. Delinquent → **Defaulted**.
+2. The line's collateral moves from its vault to the cash vault.
+3. Principal and interest are written off (removed from `total_principal_out` and `interest_receivable`).
+4. `pool.expected_loss −= booked_loss`.
+
+Losses fall on Fender first through the value formulas; no transfer between tranches is needed.
+
+<IdlInstruction name="declare_default" />
+
+### `queue_change`
+
+| | |
+|---|---|
+| Signer | `pool.authority`. Durable-nonce guard. |
+| Arguments | `kind` (`RaiseLimit` or `RestoreFactor`), `value: u64` |
+| Creates | PendingChange `["change", pool, change_id]` with the next id from `pool.change_count` |
+
+Effect: records the change for one line with `eta = now + loosen_timelock` and `proposer` = the signer.
+
+<IdlInstruction name="queue_change" />
+
+### `execute_change`
+
+| | |
+|---|---|
+| Signer | anyone |
+| Arguments | none |
+
+Checks: `now ≥ eta` and the change has not been executed. Effect: `RaiseLimit` sets `line.limit = value`; `RestoreFactor` sets `line.avail_factor_bps = value` (at most 10,000). Marks the change executed.
+
+<IdlInstruction name="execute_change" />
+
+### `set_paused`
+
+| | |
+|---|---|
+| Signer | `pool.guardian` (may only set flags to `true`) or `pool.authority` (either way). Durable-nonce guard. |
+| Arguments | `deposits: bool`, `draws: bool` |
+
+Effect: sets `paused_deposits` and `paused_draws`.
+
+<IdlInstruction name="set_paused" />
+
+### `withdraw_fees`
+
+| | |
+|---|---|
+| Signer | `pool.authority`. Durable-nonce guard. |
+| Arguments | `amount: u64` |
+
+Checks: `amount ≤ fees_owed`. Effect: `fees_owed −= amount` and moves `amount` USDC from the cash vault to the authority's USDC associated token account.
+
+<IdlInstruction name="withdraw_fees" />
+
+## Keepers
+
+### `crank`
+
+| | |
+|---|---|
+| Signer | anyone |
+| Arguments | none |
+
+Applies whichever rule matches the line:
+
+1. **Active** and `now − last_attestation > max_attestation_age` → Frozen, `frozen_by = StaleData`.
+2. **Active or Frozen** and `collateral × 10,000 < debt × call_collateral_bps` → Called, `call_deadline = now + cure_window`.
+3. **Called** and `now > call_deadline` → Delinquent: `booked_loss = unsecured`, `pool.expected_loss += booked_loss`, `delinquent_since = now`.
+
+Anyone can run it, so no line depends on Bollard's own keeper to be frozen, called or marked delinquent.
+
+<IdlInstruction name="crank" />
