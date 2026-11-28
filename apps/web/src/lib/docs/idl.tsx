@@ -1,6 +1,5 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import type { ReactNode } from "react";
+import rawIdl from "../../../../../packages/sdk/src/idl/bollard.json";
 
 /**
  * Reference tables generated from the program's Anchor IDL, so error codes, events and
@@ -46,21 +45,8 @@ type Idl = {
   types?: IdlTypeDef[];
 };
 
-const IDL_PATHS = [
-  path.join(process.cwd(), "..", "..", "packages", "sdk", "src", "idl", "bollard.json"),
-  path.join(process.cwd(), "packages", "sdk", "src", "idl", "bollard.json"),
-  path.join(process.cwd(), "..", "..", "target", "idl", "bollard.json"),
-];
-
 function loadIdl(): Idl | null {
-  for (const p of IDL_PATHS) {
-    try {
-      return JSON.parse(readFileSync(p, "utf8")) as Idl;
-    } catch {
-      // try the next location
-    }
-  }
-  return null;
+  return (rawIdl as unknown as Idl) ?? null;
 }
 
 const norm = (s: string) => s.replace(/_/g, "").toLowerCase();
