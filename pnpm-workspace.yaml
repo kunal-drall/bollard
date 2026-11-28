@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+onlyBuiltDependencies:
+  - sharp
+  - esbuild
+  - unrs-resolver
+  - bufferutil
+  - utf-8-validate

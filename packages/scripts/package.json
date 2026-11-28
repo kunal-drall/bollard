@@ -1,0 +1,17 @@
+{
+  "name": "@bollard/scripts",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "tsx src/seed.ts",
+    "tick": "tsx src/harbormaster.ts"
+  },
+  "dependencies": {
+    "@bollard/sdk": "workspace:*",
+    "@anchor-lang/core": "1.2.2",
+    "@solana/web3.js": "^1.99.0",
+    "@solana/spl-token": "~0.4.15"
+  },
+  "devDependencies": { "tsx": "^4.19.0", "typescript": "^5.9.3", "@types/node": "^20" }
+}

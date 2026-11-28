@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+/* Design system "Load". Tokens first; components use tokens only. */
+:root {
+  --concrete: #ededE8;
+  --slab: #f7f7f4;
+  --ink: #0d0e0f;
+  --steel: #5e6368;
+  --seam: #d3d3cc;
+  --rope: #1f3bff;
+  --rope-ink: #1730d6;
+  --rope-wash: #e3e7ff;
+  --ok: #13814a;
+  --warn: #b87900;
+  --breach: #d7331f;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --concrete: #0c0d0e;
+    --slab: #151718;
+    --ink: #ececE7;
+    --steel: #9aa0a6;
+    --seam: #2a2d30;
+    --rope: #5a71ff;
+    --rope-ink: #8c9bff;
+    --rope-wash: #171d3d;
+    --ok: #3fbf7a;
+    --warn: #e3a73a;
+    --breach: #ff5a45;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --concrete: #0c0d0e;
+  --slab: #151718;
+  --ink: #ececE7;
+  --steel: #9aa0a6;
+  --seam: #2a2d30;
+  --rope: #5a71ff;
+  --rope-ink: #8c9bff;
+  --rope-wash: #171d3d;
+  --ok: #3fbf7a;
+  --warn: #e3a73a;
+  --breach: #ff5a45;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-concrete: var(--concrete);
+  --color-slab: var(--slab);
+  --color-ink: var(--ink);
+  --color-steel: var(--steel);
+  --color-seam: var(--seam);
+  --color-rope: var(--rope);
+  --color-rope-ink: var(--rope-ink);
+  --color-rope-wash: var(--rope-wash);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-breach: var(--breach);
+  --font-display: var(--font-funnel-display), "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-funnel-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-martian-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
+  --radius-plate: 2px;
+}
+
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--concrete);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "ss01";
+  -webkit-font-smoothing: antialiased;
+}
+::selection { background: var(--rope); color: #fff; }
+:focus-visible { outline: 2px solid var(--rope); outline-offset: 2px; }
+
+/* Utility classes shared across app, landing and docs */
+.label {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--steel);
+}
+.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.display { font-family: var(--font-display); letter-spacing: -0.035em; line-height: 0.95; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
