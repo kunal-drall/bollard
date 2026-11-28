@@ -1,0 +1,2454 @@
+{
+  "address": "CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi",
+  "metadata": {
+    "name": "bollard",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Bollard: part-secured USDC credit lines funded by Senior and Fender tranches"
+  },
+  "instructions": [
+    {
+      "name": "activate_line",
+      "discriminator": [
+        50,
+        177,
+        19,
+        158,
+        126,
+        53,
+        83,
+        131
+      ],
+      "accounts": [
+        {
+          "name": "line",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "council_restore",
+      "discriminator": [
+        192,
+        109,
+        193,
+        167,
+        17,
+        73,
+        143,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "crank",
+      "discriminator": [
+        0,
+        232,
+        3,
+        195,
+        124,
+        117,
+        105,
+        53
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "declare_default",
+      "discriminator": [
+        111,
+        69,
+        178,
+        74,
+        121,
+        205,
+        118,
+        251
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "line"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "deposit",
+      "discriminator": [
+        242,
+        35,
+        198,
+        137,
+        82,
+        225,
+        242,
+        182
+      ],
+      "accounts": [
+        {
+          "name": "lender",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "share_mint",
+          "writable": true
+        },
+        {
+          "name": "lender_usdc",
+          "writable": true
+        },
+        {
+          "name": "lender_shares",
+          "docs": [
+            "(ATA program `CreateIdempotent`, which verifies the address, owner and mint)."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "associated_token_program",
+          "address": "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "tranche",
+          "type": "u8"
+        },
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "draw",
+      "discriminator": [
+        61,
+        40,
+        62,
+        184,
+        31,
+        176,
+        24,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "borrower",
+          "signer": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "destination",
+          "docs": [
+            "handler); the token program rejects a mint mismatch with the cash vault."
+          ],
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "execute_change",
+      "discriminator": [
+        104,
+        53,
+        136,
+        238,
+        82,
+        222,
+        200,
+        42
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line",
+            "change"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true,
+          "relations": [
+            "change"
+          ]
+        },
+        {
+          "name": "change",
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "initialize_pool",
+      "discriminator": [
+        95,
+        180,
+        10,
+        172,
+        84,
+        174,
+        232,
+        40
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "usdc_mint"
+              }
+            ]
+          }
+        },
+        {
+          "name": "cash_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  97,
+                  115,
+                  104
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "senior_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  110,
+                  105,
+                  111,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "fender_mint",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  102,
+                  101,
+                  110,
+                  100,
+                  101,
+                  114
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "InitPoolParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "open_line",
+      "discriminator": [
+        99,
+        104,
+        130,
+        198,
+        128,
+        34,
+        27,
+        208
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "usdc_mint"
+        },
+        {
+          "name": "line",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  105,
+                  110,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.line_count",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "line"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "params",
+          "type": {
+            "defined": {
+              "name": "OpenLineParams"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "post_attestation",
+      "discriminator": [
+        12,
+        75,
+        255,
+        83,
+        59,
+        171,
+        141,
+        27
+      ],
+      "accounts": [
+        {
+          "name": "harbormaster",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "equity",
+          "type": "u64"
+        },
+        {
+          "name": "report_hash",
+          "type": {
+            "array": [
+              "u8",
+              32
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "post_collateral",
+      "discriminator": [
+        124,
+        252,
+        97,
+        53,
+        118,
+        194,
+        88,
+        112
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "line"
+              }
+            ]
+          }
+        },
+        {
+          "name": "source",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "queue_change",
+      "discriminator": [
+        86,
+        150,
+        134,
+        232,
+        202,
+        133,
+        157,
+        253
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line"
+        },
+        {
+          "name": "change",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  104,
+                  97,
+                  110,
+                  103,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "pool"
+              },
+              {
+                "kind": "account",
+                "path": "pool.change_count",
+                "account": "Pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "kind",
+          "type": {
+            "defined": {
+              "name": "ChangeKind"
+            }
+          }
+        },
+        {
+          "name": "value",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "redeem",
+      "discriminator": [
+        184,
+        12,
+        86,
+        149,
+        70,
+        196,
+        97,
+        225
+      ],
+      "accounts": [
+        {
+          "name": "lender",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "senior_mint",
+          "writable": true
+        },
+        {
+          "name": "fender_mint",
+          "writable": true
+        },
+        {
+          "name": "lender_shares",
+          "docs": [
+            "only with the lender's signature and rejects a mint mismatch."
+          ],
+          "writable": true
+        },
+        {
+          "name": "lender_usdc",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "tranche",
+          "type": "u8"
+        },
+        {
+          "name": "shares",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "repay",
+      "discriminator": [
+        234,
+        103,
+        67,
+        82,
+        208,
+        234,
+        219,
+        166
+      ],
+      "accounts": [
+        {
+          "name": "payer",
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "source",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "discriminator": [
+        91,
+        60,
+        125,
+        192,
+        176,
+        225,
+        166,
+        218
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "Guardian or Risk Council (pool authority)."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "deposits",
+          "type": "bool"
+        },
+        {
+          "name": "draws",
+          "type": "bool"
+        }
+      ]
+    },
+    {
+      "name": "tighten",
+      "discriminator": [
+        123,
+        119,
+        90,
+        10,
+        140,
+        44,
+        191,
+        123
+      ],
+      "accounts": [
+        {
+          "name": "signer",
+          "docs": [
+            "Harbormaster or Risk Council (pool authority)."
+          ],
+          "signer": true
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "action",
+          "type": "u8"
+        },
+        {
+          "name": "value",
+          "type": "u16"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_collateral",
+      "discriminator": [
+        115,
+        135,
+        168,
+        106,
+        139,
+        214,
+        138,
+        150
+      ],
+      "accounts": [
+        {
+          "name": "borrower",
+          "signer": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "line"
+          ]
+        },
+        {
+          "name": "cash_vault"
+        },
+        {
+          "name": "line",
+          "writable": true
+        },
+        {
+          "name": "collateral_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "line"
+              }
+            ]
+          }
+        },
+        {
+          "name": "destination",
+          "writable": true
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "withdraw_fees",
+      "discriminator": [
+        198,
+        212,
+        171,
+        109,
+        144,
+        215,
+        174,
+        89
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "cash_vault",
+          "writable": true
+        },
+        {
+          "name": "destination",
+          "docs": [
+            "the token program rejects a mint mismatch with the cash vault."
+          ],
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Line",
+      "discriminator": [
+        15,
+        73,
+        125,
+        153,
+        180,
+        13,
+        80,
+        187
+      ]
+    },
+    {
+      "name": "PendingChange",
+      "discriminator": [
+        232,
+        183,
+        176,
+        196,
+        15,
+        195,
+        115,
+        147
+      ]
+    },
+    {
+      "name": "Pool",
+      "discriminator": [
+        241,
+        154,
+        109,
+        4,
+        17,
+        177,
+        109,
+        188
+      ]
+    }
+  ],
+  "events": [
+    {
+      "name": "AttestationPosted",
+      "discriminator": [
+        142,
+        97,
+        81,
+        56,
+        69,
+        155,
+        19,
+        243
+      ]
+    },
+    {
+      "name": "ChangeExecuted",
+      "discriminator": [
+        50,
+        115,
+        8,
+        12,
+        139,
+        8,
+        191,
+        26
+      ]
+    },
+    {
+      "name": "ChangeQueued",
+      "discriminator": [
+        232,
+        143,
+        80,
+        230,
+        125,
+        117,
+        169,
+        213
+      ]
+    },
+    {
+      "name": "CollateralPosted",
+      "discriminator": [
+        133,
+        193,
+        58,
+        199,
+        229,
+        183,
+        154,
+        206
+      ]
+    },
+    {
+      "name": "CollateralWithdrawn",
+      "discriminator": [
+        51,
+        224,
+        133,
+        106,
+        74,
+        173,
+        72,
+        82
+      ]
+    },
+    {
+      "name": "Deposited",
+      "discriminator": [
+        111,
+        141,
+        26,
+        45,
+        161,
+        35,
+        100,
+        57
+      ]
+    },
+    {
+      "name": "Drawn",
+      "discriminator": [
+        87,
+        120,
+        94,
+        189,
+        167,
+        148,
+        44,
+        221
+      ]
+    },
+    {
+      "name": "FactorChanged",
+      "discriminator": [
+        37,
+        92,
+        21,
+        82,
+        251,
+        100,
+        131,
+        174
+      ]
+    },
+    {
+      "name": "FeesWithdrawn",
+      "discriminator": [
+        234,
+        15,
+        0,
+        119,
+        148,
+        241,
+        40,
+        21
+      ]
+    },
+    {
+      "name": "LineDefaulted",
+      "discriminator": [
+        156,
+        159,
+        76,
+        128,
+        175,
+        12,
+        160,
+        18
+      ]
+    },
+    {
+      "name": "LineOpened",
+      "discriminator": [
+        200,
+        206,
+        237,
+        128,
+        16,
+        167,
+        83,
+        72
+      ]
+    },
+    {
+      "name": "LineStateChanged",
+      "discriminator": [
+        79,
+        113,
+        240,
+        247,
+        121,
+        205,
+        221,
+        7
+      ]
+    },
+    {
+      "name": "LossRebooked",
+      "discriminator": [
+        80,
+        131,
+        247,
+        149,
+        66,
+        152,
+        104,
+        218
+      ]
+    },
+    {
+      "name": "PauseSet",
+      "discriminator": [
+        175,
+        57,
+        198,
+        136,
+        192,
+        66,
+        204,
+        73
+      ]
+    },
+    {
+      "name": "PoolInitialized",
+      "discriminator": [
+        100,
+        118,
+        173,
+        87,
+        12,
+        198,
+        254,
+        229
+      ]
+    },
+    {
+      "name": "Redeemed",
+      "discriminator": [
+        14,
+        29,
+        183,
+        71,
+        31,
+        165,
+        107,
+        38
+      ]
+    },
+    {
+      "name": "Repaid",
+      "discriminator": [
+        38,
+        248,
+        231,
+        7,
+        150,
+        164,
+        172,
+        23
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "Unauthorized",
+      "msg": "Signer is not allowed to perform this action"
+    },
+    {
+      "code": 6001,
+      "name": "InvalidState",
+      "msg": "Line or pool is not in a state that allows this action"
+    },
+    {
+      "code": 6002,
+      "name": "InvalidParams",
+      "msg": "Invalid parameters"
+    },
+    {
+      "code": 6003,
+      "name": "ZeroAmount",
+      "msg": "Amount must be greater than zero"
+    },
+    {
+      "code": 6004,
+      "name": "MathOverflow",
+      "msg": "Arithmetic overflow"
+    },
+    {
+      "code": 6005,
+      "name": "InvalidTranche",
+      "msg": "Tranche must be 0 (Senior) or 1 (Fender) and match the share mint"
+    },
+    {
+      "code": 6006,
+      "name": "WrongMint",
+      "msg": "Not a token account of the pool's USDC mint"
+    },
+    {
+      "code": 6007,
+      "name": "DurableNonceForbidden",
+      "msg": "Authority instructions cannot be sent with a durable nonce"
+    },
+    {
+      "code": 6008,
+      "name": "DepositsPaused",
+      "msg": "Deposits are paused"
+    },
+    {
+      "code": 6009,
+      "name": "SubordinationBreached",
+      "msg": "Fender would fall below its minimum share of pool value"
+    },
+    {
+      "code": 6010,
+      "name": "TrancheWipedOut",
+      "msg": "Tranche value is zero while shares are outstanding"
+    },
+    {
+      "code": 6011,
+      "name": "InsufficientLiquidity",
+      "msg": "Not enough free cash in the pool"
+    },
+    {
+      "code": 6012,
+      "name": "LineNotActive",
+      "msg": "Draw check 1: line is not Active"
+    },
+    {
+      "code": 6013,
+      "name": "LineMatured",
+      "msg": "Draw check 2: line has reached maturity"
+    },
+    {
+      "code": 6014,
+      "name": "DrawsPaused",
+      "msg": "Draw check 3: draws are paused"
+    },
+    {
+      "code": 6015,
+      "name": "ExceedsAvailableLimit",
+      "msg": "Draw check 4: principal would exceed limit x available factor"
+    },
+    {
+      "code": 6016,
+      "name": "InsufficientCollateral",
+      "msg": "Draw check 5: collateral below the minimum collateral ratio"
+    },
+    {
+      "code": 6017,
+      "name": "StaleAttestation",
+      "msg": "Draw check 6: attestation is older than the maximum age"
+    },
+    {
+      "code": 6018,
+      "name": "EquityCovenantBreached",
+      "msg": "Draw check 7: attested equity is below the covenant minimum"
+    },
+    {
+      "code": 6019,
+      "name": "ExceedsFenderCover",
+      "msg": "Draw check 8: unsecured exposure would exceed Fender value"
+    },
+    {
+      "code": 6020,
+      "name": "BelowCashBuffer",
+      "msg": "Draw check 9: pool cash would fall below the buffer"
+    },
+    {
+      "code": 6021,
+      "name": "InvalidDrawDestination",
+      "msg": "Destination must be a USDC account owned by the line's draw wallet"
+    },
+    {
+      "code": 6022,
+      "name": "TimelockNotElapsed",
+      "msg": "Timelock has not elapsed"
+    },
+    {
+      "code": 6023,
+      "name": "CannotLoosen",
+      "msg": "Harbormaster actions can only tighten a line"
+    },
+    {
+      "code": 6024,
+      "name": "FactorBelowFloor",
+      "msg": "Available factor cannot go below 2000 bps"
+    },
+    {
+      "code": 6025,
+      "name": "ChangeAlreadyExecuted",
+      "msg": "Change was already executed"
+    },
+    {
+      "code": 6026,
+      "name": "InsufficientFees",
+      "msg": "Amount exceeds fees owed"
+    },
+    {
+      "code": 6027,
+      "name": "InvalidSysvar",
+      "msg": "Malformed instructions sysvar"
+    }
+  ],
+  "types": [
+    {
+      "name": "AttestationPosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "equity",
+            "type": "u64"
+          },
+          {
+            "name": "report_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChangeExecuted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "change",
+            "type": "pubkey"
+          },
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "ChangeKind"
+              }
+            }
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChangeKind",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "RaiseLimit"
+          },
+          {
+            "name": "RestoreFactor"
+          }
+        ]
+      }
+    },
+    {
+      "name": "ChangeQueued",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "change",
+            "type": "pubkey"
+          },
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "ChangeKind"
+              }
+            }
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          },
+          {
+            "name": "eta",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralPosted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "collateral",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "collateral",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Deposited",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "tranche",
+            "type": "u8"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Drawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "destination",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FactorChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "from",
+            "type": "u16"
+          },
+          {
+            "name": "to",
+            "type": "u16"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FeesWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "fees_owed",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "FreezeReason",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "None"
+          },
+          {
+            "name": "StaleData"
+          },
+          {
+            "name": "Harbormaster"
+          },
+          {
+            "name": "Council"
+          }
+        ]
+      }
+    },
+    {
+      "name": "InitPoolParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "harbormaster",
+            "type": "pubkey"
+          },
+          {
+            "name": "senior_target_bps",
+            "type": "u16"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "buffer_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_fender_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_attestation_age",
+            "type": "i64"
+          },
+          {
+            "name": "loosen_timelock",
+            "type": "i64"
+          },
+          {
+            "name": "cure_window",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Line",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "draw_wallet",
+            "docs": [
+              "The only owner allowed to receive drawn USDC."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u32"
+          },
+          {
+            "name": "label",
+            "docs": [
+              "UTF-8 display name, zero padded."
+            ],
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "docs": [
+              "SWL (safe working load)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "avail_factor_bps",
+            "type": "u16"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_collateral_bps",
+            "type": "u16"
+          },
+          {
+            "name": "call_collateral_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_equity",
+            "type": "u64"
+          },
+          {
+            "name": "principal",
+            "type": "u64"
+          },
+          {
+            "name": "interest_owed",
+            "type": "u64"
+          },
+          {
+            "name": "last_accrual",
+            "type": "i64"
+          },
+          {
+            "name": "collateral",
+            "type": "u64"
+          },
+          {
+            "name": "state",
+            "type": {
+              "defined": {
+                "name": "LineState"
+              }
+            }
+          },
+          {
+            "name": "frozen_by",
+            "type": {
+              "defined": {
+                "name": "FreezeReason"
+              }
+            }
+          },
+          {
+            "name": "activates_at",
+            "type": "i64"
+          },
+          {
+            "name": "maturity",
+            "type": "i64"
+          },
+          {
+            "name": "call_deadline",
+            "type": "i64"
+          },
+          {
+            "name": "delinquent_since",
+            "type": "i64"
+          },
+          {
+            "name": "last_attestation",
+            "type": "i64"
+          },
+          {
+            "name": "last_equity",
+            "type": "u64"
+          },
+          {
+            "name": "last_report_hash",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "booked_loss",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "vault_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LineDefaulted",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "collateral_seized",
+            "type": "u64"
+          },
+          {
+            "name": "principal_written_off",
+            "type": "u64"
+          },
+          {
+            "name": "interest_written_off",
+            "type": "u64"
+          },
+          {
+            "name": "booked_loss_released",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LineOpened",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "id",
+            "type": "u32"
+          },
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "limit",
+            "type": "u64"
+          },
+          {
+            "name": "activates_at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LineState",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Approved"
+          },
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Frozen"
+          },
+          {
+            "name": "Called"
+          },
+          {
+            "name": "Delinquent"
+          },
+          {
+            "name": "Defaulted"
+          },
+          {
+            "name": "Closed"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LineStateChanged",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "from",
+            "type": {
+              "defined": {
+                "name": "LineState"
+              }
+            }
+          },
+          {
+            "name": "to",
+            "type": {
+              "defined": {
+                "name": "LineState"
+              }
+            }
+          },
+          {
+            "name": "frozen_by",
+            "type": {
+              "defined": {
+                "name": "FreezeReason"
+              }
+            }
+          },
+          {
+            "name": "at",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LossRebooked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "booked_loss",
+            "type": "u64"
+          },
+          {
+            "name": "pool_expected_loss",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "OpenLineParams",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "borrower",
+            "type": "pubkey"
+          },
+          {
+            "name": "draw_wallet",
+            "type": "pubkey"
+          },
+          {
+            "name": "label",
+            "type": {
+              "array": [
+                "u8",
+                32
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "type": "u64"
+          },
+          {
+            "name": "rate_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_collateral_bps",
+            "type": "u16"
+          },
+          {
+            "name": "call_collateral_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_equity",
+            "type": "u64"
+          },
+          {
+            "name": "maturity",
+            "type": "i64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PauseSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "deposits",
+            "type": "bool"
+          },
+          {
+            "name": "draws",
+            "type": "bool"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PendingChange",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "kind",
+            "type": {
+              "defined": {
+                "name": "ChangeKind"
+              }
+            }
+          },
+          {
+            "name": "value",
+            "type": "u64"
+          },
+          {
+            "name": "proposer",
+            "type": "pubkey"
+          },
+          {
+            "name": "eta",
+            "type": "i64"
+          },
+          {
+            "name": "executed",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Pool",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "docs": [
+              "Risk Council."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian",
+            "docs": [
+              "May pause deposits and draws, nothing else."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "harbormaster",
+            "docs": [
+              "Keeper key: attest and tighten only."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "cash_vault",
+            "type": "pubkey"
+          },
+          {
+            "name": "senior_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "fender_mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "senior_claim",
+            "docs": [
+              "Senior's accrued claim in USDC base units."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "senior_last_accrual",
+            "type": "i64"
+          },
+          {
+            "name": "total_principal_out",
+            "type": "u64"
+          },
+          {
+            "name": "interest_receivable",
+            "type": "u64"
+          },
+          {
+            "name": "fees_owed",
+            "docs": [
+              "Protocol fees held inside the cash vault, excluded from pool value."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "expected_loss",
+            "type": "u64"
+          },
+          {
+            "name": "senior_target_bps",
+            "type": "u16"
+          },
+          {
+            "name": "protocol_fee_bps",
+            "type": "u16"
+          },
+          {
+            "name": "buffer_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_fender_bps",
+            "type": "u16"
+          },
+          {
+            "name": "max_attestation_age",
+            "type": "i64"
+          },
+          {
+            "name": "loosen_timelock",
+            "type": "i64"
+          },
+          {
+            "name": "cure_window",
+            "type": "i64"
+          },
+          {
+            "name": "line_count",
+            "type": "u32"
+          },
+          {
+            "name": "change_count",
+            "type": "u32"
+          },
+          {
+            "name": "paused_deposits",
+            "type": "bool"
+          },
+          {
+            "name": "paused_draws",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "cash_bump",
+            "type": "u8"
+          },
+          {
+            "name": "senior_bump",
+            "type": "u8"
+          },
+          {
+            "name": "fender_bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "PoolInitialized",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "usdc_mint",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Redeemed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "tranche",
+            "type": "u8"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Repaid",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "line",
+            "type": "pubkey"
+          },
+          {
+            "name": "interest_paid",
+            "type": "u64"
+          },
+          {
+            "name": "principal_paid",
+            "type": "u64"
+          },
+          {
+            "name": "fee",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ],
+  "constants": [
+    {
+      "name": "CASH_SEED",
+      "type": "bytes",
+      "value": "[99, 97, 115, 104]"
+    },
+    {
+      "name": "CHANGE_SEED",
+      "type": "bytes",
+      "value": "[99, 104, 97, 110, 103, 101]"
+    },
+    {
+      "name": "COLLATERAL_SEED",
+      "type": "bytes",
+      "value": "[99, 111, 108, 108, 97, 116, 101, 114, 97, 108]"
+    },
+    {
+      "name": "FENDER_SEED",
+      "type": "bytes",
+      "value": "[102, 101, 110, 100, 101, 114]"
+    },
+    {
+      "name": "LINE_SEED",
+      "type": "bytes",
+      "value": "[108, 105, 110, 101]"
+    },
+    {
+      "name": "MIN_AVAIL_FACTOR_BPS",
+      "docs": [
+        "Harbormaster may cut the available factor, but never below this floor."
+      ],
+      "type": "u16",
+      "value": "2000"
+    },
+    {
+      "name": "POOL_SEED",
+      "type": "bytes",
+      "value": "[112, 111, 111, 108]"
+    },
+    {
+      "name": "SENIOR_SEED",
+      "type": "bytes",
+      "value": "[115, 101, 110, 105, 111, 114]"
+    }
+  ]
+}

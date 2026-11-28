@@ -5,6 +5,8 @@ members = [
 resolver = "2"
 
 [profile.release]
+# Size-optimised: the program must fit a small devnet deploy budget.
+opt-level = "z"
 overflow-checks = true
 lto = "fat"
 codegen-units = 1
