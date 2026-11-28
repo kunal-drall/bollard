@@ -1,0 +1,13 @@
+{
+  "name": "bollard-monorepo",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "scripts": {
+    "dev": "pnpm --filter web dev",
+    "build": "pnpm --filter web build",
+    "program:build": "anchor build",
+    "program:test": "cargo test -p bollard",
+    "seed": "pnpm --filter @bollard/scripts seed",
+    "harbormaster:tick": "pnpm --filter @bollard/scripts tick"
+  }
+}
