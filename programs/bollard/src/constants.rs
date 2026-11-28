@@ -1,4 +1,36 @@
 use anchor_lang::prelude::*;
 
 #[constant]
-pub const SEED: &str = "anchor";
+pub const POOL_SEED: &[u8] = b"pool";
+#[constant]
+pub const CASH_SEED: &[u8] = b"cash";
+#[constant]
+pub const SENIOR_SEED: &[u8] = b"senior";
+#[constant]
+pub const FENDER_SEED: &[u8] = b"fender";
+#[constant]
+pub const LINE_SEED: &[u8] = b"line";
+#[constant]
+pub const COLLATERAL_SEED: &[u8] = b"collateral";
+#[constant]
+pub const CHANGE_SEED: &[u8] = b"change";
+
+/// Basis-point denominator.
+pub const BPS: u64 = 10_000;
+/// Seconds in a 365-day year, used for simple-interest accrual.
+pub const SECONDS_PER_YEAR: u64 = 31_536_000;
+/// Harbormaster may cut the available factor, but never below this floor.
+#[constant]
+pub const MIN_AVAIL_FACTOR_BPS: u16 = 2_000;
+
+pub const TRANCHE_SENIOR: u8 = 0;
+pub const TRANCHE_FENDER: u8 = 1;
+
+pub const TIGHTEN_FREEZE: u8 = 0;
+pub const TIGHTEN_CUT_FACTOR: u8 = 1;
+pub const TIGHTEN_MARGIN_CALL: u8 = 2;
+
+/// Instructions sysvar (read by the durable-nonce guard).
+pub const IX_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
+/// System Program `AdvanceNonceAccount` discriminator (u32 LE).
+pub const ADVANCE_NONCE_IX: u32 = 4;
