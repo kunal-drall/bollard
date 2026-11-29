@@ -68,7 +68,7 @@ pub enum BollardError {
     RedemptionWindowClosed,
     #[msg("Fender shares are still inside their lockup")]
     FenderLocked,
-    #[msg("Queued Senior redemptions must be covered first")]
+    #[msg("Committed Senior redemptions must be covered first")]
     SeniorQueueFirst,
     #[msg("The redemption epoch has not ended")]
     EpochNotEnded,
@@ -118,6 +118,10 @@ pub enum BollardError {
     ShareAccountFrozen,
     #[msg("Par pricing for this mint needs an executed AllowPar change")]
     ParNotAllowed,
+    #[msg("Asset weight (100% - haircut) x max share would fall below the floor")]
+    AssetWeightBelowFloor,
+    #[msg("Only Senior shares queued in the open epoch can be cancelled")]
+    RedeemCommitted,
 }
 
 /// Shared check helper. One out-of-line call per check keeps the program

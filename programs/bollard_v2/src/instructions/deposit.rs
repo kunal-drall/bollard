@@ -30,8 +30,10 @@ pub struct Deposit<'info> {
     pub lender_stable: UncheckedAccount<'info>,
     /// CHECK: the lender's associated token account for `share_mint` under
     /// `share_token_program`, created if needed (ATA program `CreateIdempotent`).
-    /// Untouched by a Fender deposit inside a lockup. A gated Fender account must
-    /// already be thawed through Token ACL (`ShareAccountFrozen`).
+    /// A Fender deposit inside a lockup mints to the escrow instead and leaves it
+    /// untouched, except in a gated pool: there every Fender deposit, locked or
+    /// not, needs this account already thawed through Token ACL
+    /// (`ShareAccountFrozen`), so only allowlisted wallets can deposit.
     #[account(mut)]
     pub lender_shares: UncheckedAccount<'info>,
     /// CHECK: address checked against the pool; receives locked Fender shares.
@@ -54,6 +56,11 @@ pub struct Deposit<'info> {
 }
 
 /// `min_shares`: the fewest shares the lender accepts (`SlippageExceeded`).
+///
+/// In a gated pool (Token-2022 Fender) every Fender deposit, including one that
+/// mints into the lockup escrow, requires the lender's Fender ATA to exist and
+/// be thawed, i.e. the gate has approved the wallet. A wallet that is not on the
+/// list can therefore never put stable in and end up unable to unlock.
 pub fn handle_deposit(
     ctx: Context<Deposit>,
     tranche: u8,
@@ -81,6 +88,7 @@ pub fn handle_deposit(
         now,
     )?;
     let locked = tranche == TRANCHE_FENDER && a.pool.fender_lockup > 0;
+    let gated = tranche == TRANCHE_FENDER && share_program == anchor_spl::token_2022::ID;
 
     let pool = &mut ctx.accounts.pool;
     ensure(!pool.paused_deposits, BollardError::DepositsPaused)?;
@@ -128,6 +136,17 @@ pub fn handle_deposit(
         amount,
         a.pool.stable_decimals,
     )?;
+    if gated || !locked {
+        create_ata_idempotent(
+            &lender,
+            &a.lender_shares,
+            &lender,
+            &a.share_mint,
+            &a.system_program,
+            &a.share_token_program,
+        )?;
+        ensure_thawed(&a.lender_shares)?;
+    }
     let to = if locked {
         let lock_info = a.fender_lock.to_account_info();
         let pool_key = a.pool.key();
@@ -162,15 +181,6 @@ pub fn handle_deposit(
         store(&lock_info, &lock)?;
         a.fender_escrow.to_account_info()
     } else {
-        create_ata_idempotent(
-            &lender,
-            &a.lender_shares,
-            &lender,
-            &a.share_mint,
-            &a.system_program,
-            &a.share_token_program,
-        )?;
-        ensure_thawed(&a.lender_shares)?;
         a.lender_shares.to_account_info()
     };
     mint_shares(&a.pool, &share_program, &a.share_mint, &to, shares)?;

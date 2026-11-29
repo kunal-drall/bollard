@@ -177,6 +177,10 @@ pub mod bollard_v2 {
         handle_cancel_change(ctx)
     }
 
+    pub fn remove_role(ctx: Context<RemoveRole>, role: u8) -> Result<()> {
+        handle_remove_role(ctx, role)
+    }
+
     pub fn set_paused(ctx: Context<SetPaused>, deposits: bool, draws: bool) -> Result<()> {
         handle_set_paused(ctx, deposits, draws)
     }

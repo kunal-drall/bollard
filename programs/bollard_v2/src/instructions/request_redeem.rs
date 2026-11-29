@@ -31,6 +31,9 @@ pub struct RequestRedeem<'info> {
 
 /// Escrow `shares` Senior shares into the open epoch's queue. A request that
 /// still holds shares from an earlier epoch must be settled with `claim_redeem` first.
+/// Until the epoch is processed these shares can be cancelled, so they do not
+/// count toward `SeniorQueueFirst`; whatever is left unfilled at processing
+/// rolls over committed (no longer cancellable) and does count.
 pub fn handle_request_redeem(ctx: Context<RequestRedeem>, shares: u64) -> Result<()> {
     ensure(shares > 0, BollardError::ZeroAmount)?;
     let a = &ctx.accounts;
@@ -55,6 +58,7 @@ pub fn handle_request_redeem(ctx: Context<RequestRedeem>, shares: u64) -> Result
             owner: *owner.key,
             epoch: a.pool.epoch_id,
             shares: 0,
+            cancellable: 0,
             claimable: 0,
             bump: ctx.bumps.request,
         }
@@ -65,11 +69,15 @@ pub fn handle_request_redeem(ctx: Context<RequestRedeem>, shares: u64) -> Result
         req.shares == 0 || req.epoch == a.pool.epoch_id,
         BollardError::SettleRequestFirst,
     )?;
+    if req.epoch != a.pool.epoch_id {
+        req.cancellable = 0;
+    }
     req.epoch = a.pool.epoch_id;
     req.shares = req
         .shares
         .checked_add(shares)
         .ok_or(BollardError::MathOverflow)?;
+    req.cancellable += shares;
     store(&info, &req)?;
 
     transfer_from_user(
@@ -86,6 +94,7 @@ pub fn handle_request_redeem(ctx: Context<RequestRedeem>, shares: u64) -> Result
         .queued_shares
         .checked_add(shares)
         .ok_or(BollardError::MathOverflow)?;
+    pool.cancellable_shares += shares;
     emit!(RedeemRequested {
         pool: pool_key,
         owner: *owner.key,
@@ -121,20 +130,26 @@ pub struct CancelRedeem<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Take queued shares back out of the open epoch (only once the request is settled).
+/// Take back shares queued into the open epoch (only once the request is
+/// settled). Shares rolled over from a processed epoch are committed and stay
+/// queued (`RedeemCommitted`): they are the ones that hold Fender exits back,
+/// so a holder cannot block Fender for free and then walk away.
 pub fn handle_cancel_redeem(ctx: Context<CancelRedeem>, shares: u64) -> Result<()> {
     ensure(shares > 0, BollardError::ZeroAmount)?;
     let epoch_id = ctx.accounts.pool.epoch_id;
     let req = &mut ctx.accounts.request;
     ensure(req.epoch == epoch_id, BollardError::SettleRequestFirst)?;
-    req.shares = req
-        .shares
-        .checked_sub(shares)
-        .ok_or(BollardError::InvalidParams)?;
+    ensure(shares <= req.cancellable, BollardError::RedeemCommitted)?;
+    req.cancellable -= shares;
+    req.shares -= shares;
     let left = req.shares;
     let pool = &mut ctx.accounts.pool;
     pool.queued_shares = pool
         .queued_shares
+        .checked_sub(shares)
+        .ok_or(BollardError::MathOverflow)?;
+    pool.cancellable_shares = pool
+        .cancellable_shares
         .checked_sub(shares)
         .ok_or(BollardError::MathOverflow)?;
 

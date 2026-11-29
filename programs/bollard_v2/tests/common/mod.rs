@@ -1390,16 +1390,20 @@ impl Env {
         self.exec(vec![i], vec![payer.insecure_clone()])
     }
 
-    pub fn tighten(&mut self, signer: &Keypair, line: &Pubkey, action: u8, value: u16) -> TxResult {
-        let i = bix(
+    pub fn tighten_ix(&self, signer: &Pubkey, line: &Pubkey, action: u8, value: u16) -> Instruction {
+        bix(
             acc::Tighten {
-                signer: signer.pubkey(),
+                signer: *signer,
                 pool: self.pool,
                 line: *line,
                 instructions: IX_SYSVAR,
             },
             ix::Tighten { action, value },
-        );
+        )
+    }
+
+    pub fn tighten(&mut self, signer: &Keypair, line: &Pubkey, action: u8, value: u16) -> TxResult {
+        let i = self.tighten_ix(&signer.pubkey(), line, action, value);
         self.exec(vec![i], vec![signer.insecure_clone()])
     }
 
@@ -1578,6 +1582,19 @@ impl Env {
                 instructions: IX_SYSVAR,
             },
             ix::CancelChange {},
+        );
+        self.exec(vec![i], vec![signer.insecure_clone()])
+    }
+
+    /// `remove_role`: 0 clears the guardian, 1 the Harbormaster (council only, immediate).
+    pub fn remove_role(&mut self, signer: &Keypair, role: u8) -> TxResult {
+        let i = bix(
+            acc::RemoveRole {
+                authority: signer.pubkey(),
+                pool: self.pool,
+                instructions: IX_SYSVAR,
+            },
+            ix::RemoveRole { role },
         );
         self.exec(vec![i], vec![signer.insecure_clone()])
     }

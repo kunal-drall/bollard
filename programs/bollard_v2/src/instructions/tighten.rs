@@ -19,6 +19,8 @@ pub struct Tighten<'info> {
 }
 
 /// action 0 Freeze, 1 CutFactor(value bps), 2 MarginCall. Never loosens anything.
+/// A factor cut bumps the line's `version`, so a RestoreFactor (or any other
+/// change) queued on the line before it fails with `ChangeStale`.
 pub fn handle_tighten(ctx: Context<Tighten>, action: u8, value: u16) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     let signer = ctx.accounts.signer.key();
@@ -57,6 +59,7 @@ pub fn handle_tighten(ctx: Context<Tighten>, action: u8, value: u16) -> Result<(
                 to: value,
             });
             line.avail_factor_bps = value;
+            line.version = line.version.wrapping_add(1);
         }
         TIGHTEN_MARGIN_CALL => {
             ensure(

@@ -1,6 +1,5 @@
 use crate::constants::*;
 use crate::error::{ensure, BollardError};
-use crate::events::FactorChanged;
 use crate::guard::forbid_durable_nonce;
 use crate::state::*;
 use anchor_lang::prelude::*;
@@ -17,7 +16,10 @@ pub struct CouncilRestore<'info> {
     pub instructions: UncheckedAccount<'info>,
 }
 
-/// Frozen -> Active for any freeze reason, and the available factor back to 100%.
+/// Frozen -> Active for any freeze reason. Only the freeze is lifted: the
+/// available factor stays where it is, and restoring it is a timelocked
+/// `RestoreFactor`, so freezing and restoring in one transaction cannot skip
+/// that timelock.
 pub fn handle_council_restore(ctx: Context<CouncilRestore>) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     let now = now()?;
@@ -27,15 +29,6 @@ pub fn handle_council_restore(ctx: Context<CouncilRestore>) -> Result<()> {
     ensure(line.state == LineState::Frozen, BollardError::InvalidState)?;
     pool.accrue(now)?;
     line.accrue(pool, now)?;
-
-    if line.avail_factor_bps != 10_000 {
-        emit!(FactorChanged {
-            line: key,
-            from: line.avail_factor_bps,
-            to: 10_000,
-        });
-        line.avail_factor_bps = 10_000;
-    }
     line.transition(key, LineState::Active, now);
     Ok(())
 }

@@ -2,7 +2,7 @@
 //! these formulas exactly (`poolMath`), so keep the rounding identical:
 //! every division floors unless the name says `ceil`.
 
-use crate::constants::{BPS, SECONDS_PER_YEAR};
+use crate::constants::{BPS, MIN_ASSET_WEIGHT_BPS, SECONDS_PER_YEAR};
 use crate::error::{ensure, BollardError};
 use anchor_lang::prelude::*;
 
@@ -164,6 +164,13 @@ pub fn after_haircut(value: u64, haircut_bps: u16) -> Result<u64> {
     mul_div(value, BPS - haircut_bps.min(10_000) as u64, BPS)
 }
 
+/// True when an asset's weight `(10_000 - haircut_bps) x max_share_bps / 10_000`
+/// is at least `MIN_ASSET_WEIGHT_BPS` (compared without division).
+pub fn weight_ok(haircut_bps: u16, max_share_bps: u16) -> bool {
+    (BPS.saturating_sub(haircut_bps as u64)) * max_share_bps as u64
+        >= MIN_ASSET_WEIGHT_BPS as u64 * BPS
+}
+
 /// Collateral value of a line: the sum of each asset's haircut value, each one
 /// capped at `max_share_bps` of the uncapped total (concentration limit).
 pub fn counted_value(values: &[(u64, u16)]) -> Result<u64> {
@@ -272,6 +279,19 @@ mod tests {
             1_000
         );
         assert_eq!(counted_value(&[]).unwrap(), 0);
+    }
+
+    #[test]
+    fn asset_weight_floor() {
+        // 90% haircut at 100% max share: exactly the 10% floor.
+        assert!(weight_ok(9_000, 10_000));
+        assert!(!weight_ok(9_001, 10_000));
+        // 20% haircut: the max share can go down to 1,250 bps (80% x 12.5% = 10%).
+        assert!(weight_ok(2_000, 1_250));
+        assert!(!weight_ok(2_000, 1_249));
+        assert!(!weight_ok(0, 999));
+        assert!(!weight_ok(0, 0));
+        assert!(weight_ok(0, 10_000));
     }
 
     #[test]

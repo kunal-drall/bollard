@@ -2,7 +2,7 @@ use crate::constants::*;
 use crate::error::{ensure, BollardError};
 use crate::events::RecoveryRecorded;
 use crate::guard::forbid_durable_nonce;
-use crate::instructions::{mark_down, recovery_price};
+use crate::instructions::{mark, recovery_price};
 use crate::math;
 use crate::oracle::value_at;
 use crate::state::*;
@@ -44,16 +44,15 @@ pub struct RecordRecovery<'info> {
 }
 
 /// Record the sale of `amount` seized tokens for `proceeds` stable: the proceeds
-/// move into the cash vault, the tokens leave the recovery vault, and the
-/// booked recovery value for them (pro rata) is released. Pool value moves by
-/// `proceeds - released`, so a sale below the booked value is a loss through
-/// the waterfall and one above it a gain.
+/// move into the cash vault, the tokens leave the recovery vault, and their
+/// pro-rata share of the mark (`released`) and of the book is released. Pool
+/// value moves by `proceeds - released`, so a sale below the mark is a loss
+/// through the waterfall and one above it a gain.
 ///
-/// The asset is first marked down to its value at the current price (as
-/// `mark_recovery` does). Proceeds must then be at least
-/// `max(released, value of the sold tokens at the current price and the haircut
-/// in force at seizure)` (`ProceedsBelowFloor`), so neither a later tightening
-/// nor a disabled asset can let the council sell for less.
+/// The asset is first marked to market (as `mark_recovery` does). Proceeds
+/// must then be at least `max(released, value of the sold tokens at the current
+/// price and the haircut in force at seizure)` (`ProceedsBelowFloor`), so
+/// neither a later tightening nor a disabled asset can let the council sell for less.
 ///
 /// Remaining accounts: the asset's Pyth `PriceUpdateV2` when the asset is
 /// oracle-priced (enabled or not).
@@ -79,11 +78,14 @@ pub fn handle_record_recovery(
     let pool = &mut ctx.accounts.pool;
     let asset = &mut ctx.accounts.asset;
     pool.accrue(now)?;
-    mark_down(pool, asset, key, price)?;
-    let released = if amount == asset.recovery_amount {
-        asset.recovery_value
+    mark(pool, asset, key, price)?;
+    let (released, book_released) = if amount == asset.recovery_amount {
+        (asset.recovery_value, asset.recovery_book)
     } else {
-        math::mul_div(asset.recovery_value, amount, asset.recovery_amount)?
+        (
+            math::mul_div(asset.recovery_value, amount, asset.recovery_amount)?,
+            math::mul_div(asset.recovery_book, amount, asset.recovery_amount)?,
+        )
     };
     let floor = value_at(
         asset,
@@ -98,6 +100,7 @@ pub fn handle_record_recovery(
     pool.add_cash(proceeds)?;
     asset.recovery_amount -= amount;
     asset.recovery_value -= released;
+    asset.recovery_book -= book_released;
 
     let a = &ctx.accounts;
     transfer_from_user(

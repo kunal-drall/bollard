@@ -94,8 +94,12 @@ fn role_changes_are_timelocked_and_executed_by_anyone() {
     env.warp(LOOSEN_TIMELOCK);
     let pool = env.pool;
     assert_ok(env.execute_change(&pool, &hm));
-    assert_ok(env.execute_change(&pool, &g));
+    // Every Pool-kind change shares the pool's version: the guardian change was
+    // queued before the Harbormaster moved, so it is stale and must be queued again.
+    assert_err(env.execute_change(&pool, &g), E::ChangeStale);
+    env.timelocked(&new_guardian.pubkey(), ChangeKind::SetGuardian, 0);
     let p = env.pool_state();
+    assert_eq!(p.version, 2);
     assert_eq!(
         (p.harbormaster, p.guardian),
         (new_hm.pubkey(), new_guardian.pubkey())
@@ -325,8 +329,9 @@ fn gated_fender_is_allowlisted_through_token_acl() {
     assert_ok(env.exec(ixs, vec![third.insecure_clone()]));
 }
 
-/// A gated pool with a Fender lockup: shares wait in the (thawed) escrow and
-/// unlock into the owner's Fender account, which must be thawed first.
+/// A gated pool with a Fender lockup: only a wallet whose Fender account the
+/// gate has thawed can deposit; the shares wait in the (thawed) escrow and
+/// unlock into that account.
 #[test]
 fn gated_fender_lockup_unlocks_into_a_thawed_account() {
     let mut env = Env::bare(anchor_spl::token::ID, &[]);
@@ -339,14 +344,16 @@ fn gated_fender_lockup_unlocks_into_a_thawed_account() {
     let list = env.gate_create_list(&kyc);
     assert_ok(env.gate_fender(&[list]));
     let (lender, l_usdc) = env.user(5_000 * USDC);
-    // Inside the lockup the shares go to the escrow, so no thaw is needed yet.
-    assert_ok(env.deposit(&lender, &l_usdc, 1, 2_000 * USDC));
-    assert_eq!(env.balance(&env.fender_escrow), 2_000 * USDC);
-    env.warp(900);
-    // The owner's ATA is created frozen by unlock: refused until thawed.
-    assert_err(env.unlock_fender(&lender), E::ShareAccountFrozen);
+    // Even a locked deposit (minted into the escrow) needs the lender's thawed
+    // Fender account: not on the list, refused.
+    assert_err(env.deposit(&lender, &l_usdc, 1, 2_000 * USDC), E::ShareAccountFrozen);
     env.gate_add_wallet(&kyc, &list, &lender.pubkey());
     assert_ok(env.thaw_fender(&lender, &list));
+    let m = assert_ok(env.deposit(&lender, &l_usdc, 1, 2_000 * USDC));
+    println!("deposit (gated Fender, locked): {} CU", m.compute_units_consumed);
+    assert_eq!(env.balance(&env.fender_escrow), 2_000 * USDC);
+    assert_err(env.unlock_fender(&lender), E::FenderLocked);
+    env.warp(900);
     assert_ok(env.unlock_fender(&lender));
     assert_eq!(env.shares_of(&lender.pubkey(), 1), 2_000 * USDC);
     let ata = get_associated_token_address_with_program_id(&lender.pubkey(), &env.fender, &token_2022::ID);

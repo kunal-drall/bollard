@@ -46,12 +46,17 @@ pub struct Pool {
     /// Protocol fees held inside the cash vault, excluded from pool value.
     pub fees_owed: u64,
     pub expected_loss: u64,
-    /// Seized collateral held in recovery vaults, booked at haircut value.
+    /// Seized collateral held in recovery vaults: the sum of every asset's
+    /// `recovery_value` mark.
     pub recovery_value: u64,
     /// Cash set aside in the cash vault for filled Senior redemptions not yet claimed.
     pub pending_payouts: u64,
     /// Senior shares in `senior_escrow` waiting for an epoch fill.
     pub queued_shares: u64,
+    /// The part of `queued_shares` queued into the open epoch. Those shares can
+    /// still be cancelled, so they do not count toward `SeniorQueueFirst`; at
+    /// processing the unfilled rest rolls over and is committed.
+    pub cancellable_shares: u64,
     pub senior_target_bps: u16,
     pub protocol_fee_bps: u16,
     pub buffer_bps: u16,
@@ -81,6 +86,10 @@ pub struct Pool {
     pub change_count: u32,
     pub application_count: u32,
     pub asset_count: u16,
+    /// Bumped whenever a governed pool key (authority, guardian, Harbormaster,
+    /// credential, schemas) changes. A queued Pool-kind change records it and
+    /// fails with `ChangeStale` if it moved.
+    pub version: u32,
     pub paused_deposits: bool,
     pub paused_draws: bool,
     pub bump: u8,
@@ -90,7 +99,7 @@ pub struct Pool {
     pub senior_escrow_bump: u8,
     pub fender_escrow_bump: u8,
     /// Reserved for later versions (zero).
-    pub reserved: [u8; 64],
+    pub reserved: [u8; 52],
 }
 
 impl Pool {
@@ -269,7 +278,8 @@ impl ChangeKind {
 }
 
 /// One collateral asset held by a line. Slots are allocated by `post_collateral`
-/// in order and never freed, so a line holds at most `MAX_POSITIONS` distinct assets.
+/// in order and freed when `withdraw_collateral` empties them, so a line holds
+/// at most `MAX_POSITIONS` distinct assets at a time.
 #[derive(
     AnchorSerialize, AnchorDeserialize, Clone, Copy, Default, PartialEq, Eq, InitSpace, Debug,
 )]
@@ -318,6 +328,9 @@ pub struct Line {
     pub booked_loss: u64,
     /// Application this line was approved from (default when opened directly).
     pub application: Pubkey,
+    /// Bumped whenever a governed line field (limit, factor, covenants, rate)
+    /// changes, by `tighten` or `execute_change`. See `PendingChange.version`.
+    pub version: u32,
     pub bump: u8,
 }
 
@@ -457,6 +470,11 @@ pub struct PendingChange {
     pub from: u64,
     /// The same for the Pool kinds: the key being replaced.
     pub from_key: Pubkey,
+    /// The target's `version` when queued (the Line, the CollateralAsset, or the
+    /// Pool for kinds 11-16). Any later change to the target's governed fields
+    /// bumps it, and `execute_change` then fails with `ChangeStale`, so a stale
+    /// change never comes back even if the field returns to `from`.
+    pub version: u32,
     pub proposer: Pubkey,
     pub eta: i64,
     pub executed: bool,
@@ -479,22 +497,27 @@ pub struct CollateralAsset {
     pub haircut_bps: u16,
     /// Cap on this asset's share of one line's collateral value.
     pub max_share_bps: u16,
-    /// Disabled assets cannot be posted and count as zero value.
+    /// Disabled assets cannot be posted (they keep their value).
     pub enabled: bool,
     /// Where seized collateral goes on default: the pool's cash vault for the
     /// stable mint itself, otherwise the PDA token account `["recovery", pool, mint]`.
     pub recovery_vault: Pubkey,
     /// Seized tokens held in `recovery_vault`, not yet sold.
     pub recovery_amount: u64,
-    /// Haircut value those tokens were booked at (part of `pool.recovery_value`),
-    /// marked down (never up) by `mark_recovery` and `record_recovery`.
+    /// Their mark (part of `pool.recovery_value`): `min(recovery_book, value now
+    /// at recovery_haircut_bps)`, moved both ways by `mark_recovery` and `record_recovery`.
     pub recovery_value: u64,
+    /// Their book: the value booked at seizure, less the share of it released by sales.
+    pub recovery_book: u64,
     /// Haircut in force when the tokens now held were seized (the lowest one if
     /// several seizures are pooled). Marks and sale floors use it, not the
     /// asset's current haircut, so a later tightening cannot cheapen a sale.
     pub recovery_haircut_bps: u16,
     /// Par pricing approved for a non-stable mint (`AllowPar`).
     pub par_allowed: bool,
+    /// Bumped whenever haircut, max share, enabled or par_allowed changes (by
+    /// `tighten_asset` or `execute_change`). See `PendingChange.version`.
+    pub version: u32,
     pub bump: u8,
     pub recovery_bump: u8,
 }
@@ -577,6 +600,9 @@ pub struct RedeemRequest {
     pub epoch: u32,
     /// Shares still queued.
     pub shares: u64,
+    /// The part of `shares` queued into the open epoch `epoch`, which
+    /// `cancel_redeem` may take back. Rolled-over shares are committed.
+    pub cancellable: u64,
     /// Settled payout not yet paid out.
     pub claimable: u64,
     pub bump: u8,

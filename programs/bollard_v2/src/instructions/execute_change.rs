@@ -18,10 +18,14 @@ pub struct ExecuteChange<'info> {
     pub change: Box<Account<'info, PendingChange>>,
 }
 
-/// Permissionless once `now >= eta`. Fails with `ChangeStale` if the target
-/// field no longer holds the value recorded at queue time (for example a
-/// queued LowerHaircut after an emergency tightening, or a role that has
-/// already moved), so a stale loosening can never undo a later tightening.
+/// Permissionless once `now >= eta`. Fails with `ChangeStale` if the target's
+/// `version` moved since queue time (any tightening, executed change or role
+/// removal on the same Line, CollateralAsset or Pool bumps it) or the field no
+/// longer holds `from`/`from_key`. A stale change stays dead even when the
+/// field later returns to its queued value, so it can never undo a later
+/// tightening or revive a superseded decision. Executing bumps the version,
+/// so of several changes queued on one target before any executes, only the
+/// first can run; the others must be queued again.
 pub fn handle_execute_change(ctx: Context<ExecuteChange>) -> Result<()> {
     let now = now()?;
     let target = ctx.accounts.target.to_account_info();
@@ -30,25 +34,33 @@ pub fn handle_execute_change(ctx: Context<ExecuteChange>) -> Result<()> {
     ensure(!change.executed, BollardError::ChangeAlreadyExecuted)?;
     ensure(!change.cancelled, BollardError::ChangeCancelled)?;
     ensure(now >= change.eta, BollardError::TimelockNotElapsed)?;
-    let (kind, value, from, from_key, new_key) = (
+    let (kind, value, from, from_key, new_key, version) = (
         change.kind,
         change.value,
         change.from,
         change.from_key,
         change.target,
+        change.version,
     );
 
     if kind.targets_pool() {
         ensure(key == ctx.accounts.pool.key(), BollardError::WrongChangeTarget)?;
-        let field = pool_field(&mut ctx.accounts.pool, kind);
+        let pool = &mut ctx.accounts.pool;
+        ensure(pool.version == version, BollardError::ChangeStale)?;
+        pool.version = version.wrapping_add(1);
+        let field = pool_field(pool, kind);
         ensure(*field == from_key, BollardError::ChangeStale)?;
         *field = new_key;
     } else {
         ensure(key == new_key, BollardError::WrongChangeTarget)?;
         if kind.targets_asset() {
             let mut asset = load::<CollateralAsset>(&target, BollardError::WrongChangeTarget)?;
-            ensure(asset_field(&asset, kind) == from, BollardError::ChangeStale)?;
+            ensure(
+                asset.version == version && asset_field(&asset, kind) == from,
+                BollardError::ChangeStale,
+            )?;
             check_asset_change(&asset, kind, value)?;
+            asset.version = version.wrapping_add(1);
             match kind {
                 ChangeKind::LowerHaircut => asset.haircut_bps = value as u16,
                 ChangeKind::RaiseMaxShare => asset.max_share_bps = value as u16,
@@ -60,7 +72,11 @@ pub fn handle_execute_change(ctx: Context<ExecuteChange>) -> Result<()> {
         } else {
             let mut line = load::<Line>(&target, BollardError::WrongChangeTarget)?;
             ensure(!line.is_closed_out(), BollardError::InvalidState)?;
-            ensure(line_field(&line, kind) == from, BollardError::ChangeStale)?;
+            ensure(
+                line.version == version && line_field(&line, kind) == from,
+                BollardError::ChangeStale,
+            )?;
+            line.version = version.wrapping_add(1);
             let pool = &mut ctx.accounts.pool;
             pool.accrue(now)?;
             line.accrue(pool, now)?;

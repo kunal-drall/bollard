@@ -83,6 +83,7 @@ pub fn create_line(
         last_report_hash: [0; 32],
         booked_loss: 0,
         application,
+        version: 0,
         bump,
     };
     emit!(LineOpened {

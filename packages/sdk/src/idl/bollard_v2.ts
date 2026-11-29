@@ -611,8 +611,10 @@ export type BollardV2 = {
           "name": "lenderShares",
           "docs": [
             "`share_token_program`, created if needed (ATA program `CreateIdempotent`).",
-            "Untouched by a Fender deposit inside a lockup. A gated Fender account must",
-            "already be thawed through Token ACL (`ShareAccountFrozen`)."
+            "A Fender deposit inside a lockup mints to the escrow instead and leaves it",
+            "untouched, except in a gated pool: there every Fender deposit, locked or",
+            "not, needs this account already thawed through Token ACL",
+            "(`ShareAccountFrozen`), so only allowlisted wallets can deposit."
           ],
           "writable": true
         },
@@ -1672,6 +1674,42 @@ export type BollardV2 = {
         }
       ],
       "args": []
+    },
+    {
+      "name": "removeRole",
+      "discriminator": [
+        74,
+        69,
+        168,
+        163,
+        248,
+        3,
+        130,
+        0
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "writable": true
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "role",
+          "type": "u8"
+        }
+      ]
     },
     {
       "name": "repay",
@@ -2876,6 +2914,19 @@ export type BollardV2 = {
       ]
     },
     {
+      "name": "roleRemoved",
+      "discriminator": [
+        133,
+        35,
+        214,
+        234,
+        203,
+        157,
+        203,
+        53
+      ]
+    },
+    {
       "name": "shareMetadataSet",
       "discriminator": [
         40,
@@ -3053,7 +3104,7 @@ export type BollardV2 = {
     {
       "code": 6032,
       "name": "seniorQueueFirst",
-      "msg": "Queued Senior redemptions must be covered first"
+      "msg": "Committed Senior redemptions must be covered first"
     },
     {
       "code": 6033,
@@ -3174,6 +3225,16 @@ export type BollardV2 = {
       "code": 6056,
       "name": "parNotAllowed",
       "msg": "Par pricing for this mint needs an executed AllowPar change"
+    },
+    {
+      "code": 6057,
+      "name": "assetWeightBelowFloor",
+      "msg": "Asset weight (100% - haircut) x max share would fall below the floor"
+    },
+    {
+      "code": 6058,
+      "name": "redeemCommitted",
+      "msg": "Only Senior shares queued in the open epoch can be cancelled"
     }
   ],
   "types": [
@@ -3410,7 +3471,7 @@ export type BollardV2 = {
           {
             "name": "enabled",
             "docs": [
-              "Disabled assets cannot be posted and count as zero value."
+              "Disabled assets cannot be posted (they keep their value)."
             ],
             "type": "bool"
           },
@@ -3432,8 +3493,15 @@ export type BollardV2 = {
           {
             "name": "recoveryValue",
             "docs": [
-              "Haircut value those tokens were booked at (part of `pool.recovery_value`),",
-              "marked down (never up) by `mark_recovery` and `record_recovery`."
+              "Their mark (part of `pool.recovery_value`): `min(recovery_book, value now",
+              "at recovery_haircut_bps)`, moved both ways by `mark_recovery` and `record_recovery`."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "recoveryBook",
+            "docs": [
+              "Their book: the value booked at seizure, less the share of it released by sales."
             ],
             "type": "u64"
           },
@@ -3452,6 +3520,14 @@ export type BollardV2 = {
               "Par pricing approved for a non-stable mint (`AllowPar`)."
             ],
             "type": "bool"
+          },
+          {
+            "name": "version",
+            "docs": [
+              "Bumped whenever haircut, max share, enabled or par_allowed changes (by",
+              "`tighten_asset` or `execute_change`). See `PendingChange.version`."
+            ],
+            "type": "u32"
           },
           {
             "name": "bump",
@@ -4150,6 +4226,14 @@ export type BollardV2 = {
             "type": "pubkey"
           },
           {
+            "name": "version",
+            "docs": [
+              "Bumped whenever a governed line field (limit, factor, covenants, rate)",
+              "changes, by `tighten` or `execute_change`. See `PendingChange.version`."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "bump",
             "type": "u8"
           }
@@ -4530,6 +4614,16 @@ export type BollardV2 = {
             "type": "pubkey"
           },
           {
+            "name": "version",
+            "docs": [
+              "The target's `version` when queued (the Line, the CollateralAsset, or the",
+              "Pool for kinds 11-16). Any later change to the target's governed fields",
+              "bumps it, and `execute_change` then fails with `ChangeStale`, so a stale",
+              "change never comes back even if the field returns to `from`."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "proposer",
             "type": "pubkey"
           },
@@ -4686,7 +4780,8 @@ export type BollardV2 = {
           {
             "name": "recoveryValue",
             "docs": [
-              "Seized collateral held in recovery vaults, booked at haircut value."
+              "Seized collateral held in recovery vaults: the sum of every asset's",
+              "`recovery_value` mark."
             ],
             "type": "u64"
           },
@@ -4701,6 +4796,15 @@ export type BollardV2 = {
             "name": "queuedShares",
             "docs": [
               "Senior shares in `senior_escrow` waiting for an epoch fill."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "cancellableShares",
+            "docs": [
+              "The part of `queued_shares` queued into the open epoch. Those shares can",
+              "still be cancelled, so they do not count toward `SeniorQueueFirst`; at",
+              "processing the unfilled rest rolls over and is committed."
             ],
             "type": "u64"
           },
@@ -4811,6 +4915,15 @@ export type BollardV2 = {
             "type": "u16"
           },
           {
+            "name": "version",
+            "docs": [
+              "Bumped whenever a governed pool key (authority, guardian, Harbormaster,",
+              "credential, schemas) changes. A queued Pool-kind change records it and",
+              "fails with `ChangeStale` if it moved."
+            ],
+            "type": "u32"
+          },
+          {
             "name": "pausedDeposits",
             "type": "bool"
           },
@@ -4850,7 +4963,7 @@ export type BollardV2 = {
             "type": {
               "array": [
                 "u8",
-                64
+                52
               ]
             }
           }
@@ -4892,7 +5005,8 @@ export type BollardV2 = {
       "name": "position",
       "docs": [
         "One collateral asset held by a line. Slots are allocated by `post_collateral`",
-        "in order and never freed, so a line holds at most `MAX_POSITIONS` distinct assets."
+        "in order and freed when `withdraw_collateral` empties them, so a line holds",
+        "at most `MAX_POSITIONS` distinct assets at a time."
       ],
       "type": {
         "kind": "struct",
@@ -4934,7 +5048,7 @@ export type BollardV2 = {
           {
             "name": "recoveryValue",
             "docs": [
-              "The asset's booked recovery value after the mark-down."
+              "The asset's recovery mark after the change (up or down, never above its book)."
             ],
             "type": "u64"
           },
@@ -5038,6 +5152,14 @@ export type BollardV2 = {
             "type": "u64"
           },
           {
+            "name": "cancellable",
+            "docs": [
+              "The part of `shares` queued into the open epoch `epoch`, which",
+              "`cancel_redeem` may take back. Rolled-over shares are committed."
+            ],
+            "type": "u64"
+          },
+          {
             "name": "claimable",
             "docs": [
               "Settled payout not yet paid out."
@@ -5130,6 +5252,32 @@ export type BollardV2 = {
           {
             "name": "fee",
             "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "roleRemoved",
+      "docs": [
+        "The council cleared the guardian (`role` 0) or the Harbormaster (1) at once."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "role",
+            "type": "u8"
+          },
+          {
+            "name": "removed",
+            "docs": [
+              "The key that held the role."
+            ],
+            "type": "pubkey"
           }
         ]
       }
@@ -5255,6 +5403,18 @@ export type BollardV2 = {
       ],
       "type": "bytes",
       "value": "[109, 101, 116, 97, 100, 97, 116, 97]"
+    },
+    {
+      "name": "minAssetWeightBps",
+      "docs": [
+        "Floor on an asset's weight, `(10_000 - haircut_bps) x max_share_bps / 10_000`,",
+        "enforced at registration and by every `tighten_asset`. Each asset of a line",
+        "counts for at least `market value x weight`, so no immediate tightening can",
+        "value an asset below 10% of its market value (the same as the 90% haircut",
+        "cap at a 100% max share), and none can value it at zero."
+      ],
+      "type": "u16",
+      "value": "1000"
     },
     {
       "name": "minAvailFactorBps",

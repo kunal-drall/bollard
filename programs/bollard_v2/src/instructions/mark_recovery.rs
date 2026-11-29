@@ -12,31 +12,36 @@ pub struct MarkRecovery<'info> {
     pub asset: Box<Account<'info, CollateralAsset>>,
 }
 
-/// Mark seized collateral down to its value now: `recovery_value` becomes
-/// `min(book, value of the held tokens at the current price and the haircut in
-/// force at seizure)`, and the pool's `recovery_value` drops by the same amount.
-/// It never marks up (a recovery above book shows up as a gain when sold).
-pub fn mark_down(
+/// Mark seized collateral to market, both ways: `recovery_value` becomes
+/// `min(recovery_book, value of the held tokens at the current price and the
+/// haircut in force at seizure)`, and the pool's `recovery_value` moves by the
+/// same amount. A dip lowers the mark and a recovery raises it again, up to
+/// the book; value above the book shows up as a gain only when sold.
+pub fn mark(
     pool: &mut Pool,
     asset: &mut CollateralAsset,
     key: Pubkey,
     price: Option<Price>,
 ) -> Result<()> {
-    let now_value = value_at(
+    let marked = value_at(
         asset,
         asset.recovery_amount,
         price,
         pool.stable_decimals,
         asset.recovery_haircut_bps,
-    )?;
-    if now_value < asset.recovery_value {
-        let cut = asset.recovery_value - now_value;
-        asset.recovery_value = now_value;
-        pool.recovery_value = pool.recovery_value.saturating_sub(cut);
+    )?
+    .min(asset.recovery_book);
+    if marked != asset.recovery_value {
+        pool.recovery_value = pool
+            .recovery_value
+            .saturating_sub(asset.recovery_value)
+            .checked_add(marked)
+            .ok_or(BollardError::MathOverflow)?;
+        asset.recovery_value = marked;
         emit!(RecoveryMarked {
             pool: asset.pool,
             asset: key,
-            recovery_value: now_value,
+            recovery_value: marked,
             pool_recovery_value: pool.recovery_value,
         });
     }
@@ -60,8 +65,9 @@ pub fn recovery_price(
 }
 
 /// Permissionless. Remaining accounts: the asset's Pyth `PriceUpdateV2` when the
-/// asset is oracle-priced. Keepers run it so seized collateral that lost value
-/// stops inflating NAV before anyone can redeem or deposit against it.
+/// asset is oracle-priced. Keepers run it after every price move so seized
+/// collateral that lost value stops inflating NAV, and collateral that
+/// recovered stops depressing it, before anyone deposits or redeems against it.
 pub fn handle_mark_recovery(ctx: Context<MarkRecovery>) -> Result<()> {
     let now = now()?;
     let key = ctx.accounts.asset.key();
@@ -73,5 +79,5 @@ pub fn handle_mark_recovery(ctx: Context<MarkRecovery>) -> Result<()> {
     )?;
     let pool = &mut ctx.accounts.pool;
     pool.accrue(now)?;
-    mark_down(pool, &mut ctx.accounts.asset, key, price)
+    mark(pool, &mut ctx.accounts.asset, key, price)
 }

@@ -63,9 +63,21 @@ pub const TIGHTEN_MARGIN_CALL: u8 = 2;
 #[constant]
 pub const MAX_HAIRCUT_BPS: u16 = 9_000;
 
+/// Floor on an asset's weight, `(10_000 - haircut_bps) x max_share_bps / 10_000`,
+/// enforced at registration and by every `tighten_asset`. Each asset of a line
+/// counts for at least `market value x weight`, so no immediate tightening can
+/// value an asset below 10% of its market value (the same as the 90% haircut
+/// cap at a 100% max share), and none can value it at zero.
+#[constant]
+pub const MIN_ASSET_WEIGHT_BPS: u16 = 1_000;
+
 pub const ASSET_RAISE_HAIRCUT: u8 = 0;
 pub const ASSET_LOWER_MAX_SHARE: u8 = 1;
 pub const ASSET_DISABLE: u8 = 2;
+
+/// `remove_role` arguments: the role the council clears at once.
+pub const ROLE_GUARDIAN: u8 = 0;
+pub const ROLE_HARBORMASTER: u8 = 1;
 
 /// Instructions sysvar (read by the durable-nonce guard).
 pub const IX_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");

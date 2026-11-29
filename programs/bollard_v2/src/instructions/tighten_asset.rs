@@ -2,6 +2,7 @@ use crate::constants::*;
 use crate::error::{ensure, BollardError};
 use crate::events::CollateralAssetSet;
 use crate::guard::forbid_durable_nonce;
+use crate::math;
 use crate::state::*;
 use anchor_lang::prelude::*;
 
@@ -32,8 +33,12 @@ pub fn emit_asset(asset: &CollateralAsset, key: Pubkey) {
 /// Immediate, tighten-only asset changes: action 0 raises the haircut to `value`
 /// (at most `MAX_HAIRCUT_BPS`), 1 lowers the max share to `value`, 2 disables the
 /// asset (`value` ignored; no new posts, existing positions keep their value).
-/// None of them can mark an asset to zero. Loosening goes through `queue_change`
-/// (LowerHaircut, RaiseMaxShare, EnableAsset).
+/// After a haircut or max-share change the asset's weight
+/// `(10_000 - haircut) x max_share / 10_000` must stay at or above
+/// `MIN_ASSET_WEIGHT_BPS` (`AssetWeightBelowFloor`), so none of them can value
+/// an asset below 10% of market, let alone at zero. Every action bumps the
+/// asset's `version`, which makes every change queued on it before stale.
+/// Loosening goes through `queue_change` (LowerHaircut, RaiseMaxShare, EnableAsset).
 pub fn handle_tighten_asset(ctx: Context<TightenAsset>, action: u8, value: u16) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     let signer = ctx.accounts.signer.key();
@@ -60,6 +65,11 @@ pub fn handle_tighten_asset(ctx: Context<TightenAsset>, action: u8, value: u16) 
         }
         _ => return Err(BollardError::InvalidParams.into()),
     }
+    ensure(
+        math::weight_ok(asset.haircut_bps, asset.max_share_bps),
+        BollardError::AssetWeightBelowFloor,
+    )?;
+    asset.version = asset.version.wrapping_add(1);
     emit_asset(asset, key);
     Ok(())
 }

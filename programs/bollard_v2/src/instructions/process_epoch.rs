@@ -30,7 +30,8 @@ pub struct ProcessEpoch<'info> {
 
 /// Permissionless once the open epoch has ended. Fills every queued Senior
 /// request pro rata from free cash above the buffer, at this epoch's NAV; the
-/// unfilled part stays queued for the next epoch. Filled shares are burned and
+/// unfilled part stays queued for the next epoch, committed (no longer
+/// cancellable, and counted by `SeniorQueueFirst`). Filled shares are burned and
 /// their payout is set aside in the cash vault (`pending_payouts`) for `claim_redeem`.
 pub fn handle_process_epoch(ctx: Context<ProcessEpoch>) -> Result<()> {
     let now = now()?;
@@ -100,6 +101,7 @@ pub fn handle_process_epoch(ctx: Context<ProcessEpoch>) -> Result<()> {
         });
     }
     let pool = &mut ctx.accounts.pool;
+    pool.cancellable_shares = 0;
     pool.epoch_id = id.checked_add(1).ok_or(BollardError::MathOverflow)?;
     pool.epoch_ends_at = now
         .checked_add(pool.epoch_length)
