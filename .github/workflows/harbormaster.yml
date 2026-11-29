@@ -1,0 +1,47 @@
+# Harbormaster keeper for the Bollard devnet demo.
+# Every 10 minutes: attest the desks whose policy says attest (Memo report + post_attestation,
+# tightening if a rule trips), then crank every open line. See packages/scripts/src/harbormaster.ts.
+#
+# Secrets:
+#   HARBORMASTER_SECRET  base58 secret key of the pool's Harbormaster (keys/harbormaster.json)
+#   RPC_URL              devnet RPC endpoint (optional; empty falls back to api.devnet.solana.com)
+#
+# GitHub may delay or skip scheduled runs under load. The pool's max attestation age (30 min on
+# the demo pool) gives about three missed runs of headroom before an attested desk goes stale.
+name: Harbormaster tick
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: harbormaster-tick
+  cancel-in-progress: false
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Only the keeper and the SDK it imports, not the web app.
+      - name: Install
+        run: pnpm install --frozen-lockfile --filter "@bollard/scripts..."
+
+      - name: Tick
+        run: pnpm --filter @bollard/scripts tick
+        env:
+          HARBORMASTER_SECRET: ${{ secrets.HARBORMASTER_SECRET }}
+          RPC_URL: ${{ secrets.RPC_URL }}
