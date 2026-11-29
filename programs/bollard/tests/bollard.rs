@@ -3,7 +3,11 @@
 mod common;
 
 use anchor_lang::solana_program::system_instruction;
-use bollard::{error::BollardError as E, ChangeKind, FreezeReason, LineState};
+use bollard::{
+    error::BollardError as E, ChangeKind, FreezeReason, LineState, MEMO_PROGRAM_ID,
+    MEMO_V1_PROGRAM_ID,
+};
+use common::sha256::{hex, sha256};
 use common::*;
 use solana_keypair::Keypair;
 use solana_signer::Signer;
@@ -154,7 +158,11 @@ fn full_line_lifecycle() {
     let s = env.line_state(&l.line);
     assert_eq!(s.last_attestation, env.now());
     assert_eq!(s.last_equity, 10_000 * USDC);
-    assert_eq!(s.last_report_hash, [7u8; 32]);
+    // sha256 of the memo the helper sent alongside.
+    assert_eq!(
+        s.last_report_hash,
+        sha256(env.report_json(&l.line, 10_000 * USDC).as_bytes())
+    );
 
     // Draw the full SWL to the draw wallet.
     let m = assert_ok(env.draw(&l.borrower, &l.line, &l.wallet_usdc, 3_000 * USDC));
@@ -357,9 +365,9 @@ fn harbormaster_cannot_loosen() {
         env.tighten(&stranger, &l.line, CUT_FACTOR, 5_000),
         E::Unauthorized,
     );
-    let i = env.attest_ix(&stranger.pubkey(), &l.line, 1);
+    let ixs = env.attest_ixs(&stranger.pubkey(), &l.line, 1);
     assert_err(
-        env.exec(vec![i], vec![stranger.insecure_clone()]),
+        env.exec(ixs, vec![stranger.insecure_clone()]),
         E::Unauthorized,
     );
 
@@ -702,12 +710,18 @@ fn durable_nonce_guard_rejects_authority_instructions() {
     assert_ok(env.council_restore(&council, &l.line));
 
     // Keeper attestations are guarded too, so an old pre-signed report cannot land later as fresh.
-    let i = env.attest_ix(&hm.pubkey(), &l.line, 10_000 * USDC);
+    let mut ixs = vec![advance()];
+    ixs.extend(env.attest_ixs(&hm.pubkey(), &l.line, 10_000 * USDC));
     assert_err(
-        env.exec(
-            vec![advance(), i],
-            vec![council.insecure_clone(), hm.insecure_clone()],
-        ),
+        env.exec(ixs, vec![council.insecure_clone(), hm.insecure_clone()]),
+        E::DurableNonceForbidden,
+    );
+
+    // So is set_share_metadata.
+    env.load_token_metadata();
+    let i = env.set_share_metadata_ix(&council.pubkey(), 0, &env.senior, "Senior", "S", "");
+    assert_err(
+        env.exec(vec![advance(), i], vec![council.insecure_clone()]),
         E::DurableNonceForbidden,
     );
 
@@ -824,4 +838,228 @@ fn compute_units_fit_default_budget() {
         println!("{name:<28} {units:>7} CU");
         assert!(*units < 200_000, "{name} uses {units} CU");
     }
+}
+
+#[test]
+fn sha256_matches_known_vectors() {
+    assert_eq!(
+        hex(&sha256(b"")),
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    );
+    assert_eq!(
+        hex(&sha256(b"abc")),
+        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+    );
+    // Multi-block input shaped like a keeper report.
+    let long = format!(
+        "{{\"v\":1,\"src\":\"v0: draw-wallet USDC ATA + line collateral\",\"pad\":\"{}\"}}",
+        "x".repeat(120)
+    );
+    assert_eq!(long.len(), 187);
+    assert_eq!(
+        hex(&sha256(long.as_bytes())),
+        "3186dd08446d795ed877e90db2de4dcb59407f63a05568a374122d30292200d1"
+    );
+}
+
+#[test]
+fn attestation_requires_a_memo_that_hashes_to_report_hash() {
+    let mut env = Env::new();
+    env.fund(2_000 * USDC, 8_000 * USDC);
+    let l = env.active_line(500 * USDC, |_| {});
+    let hm = env.harbor.insecure_clone();
+    let before = env.line_state(&l.line);
+
+    let json = env.report_json(&l.line, 9_000 * USDC);
+    let hash = sha256(json.as_bytes());
+    let attest = |env: &Env| env.attest_ix_with_hash(&hm.pubkey(), &l.line, 9_000 * USDC, hash);
+
+    // No memo at all.
+    assert_err(
+        env.exec(vec![attest(&env)], vec![hm.insecure_clone()]),
+        E::ReportMemoMissing,
+    );
+    // A memo whose bytes differ from what was hashed (one byte appended).
+    let other = format!("{json} ");
+    assert_err(
+        env.exec(
+            vec![memo_ix(&MEMO_PROGRAM_ID, other.as_bytes()), attest(&env)],
+            vec![hm.insecure_clone()],
+        ),
+        E::ReportMemoMissing,
+    );
+    // The right memo for a different hash.
+    let wrong = env.attest_ix_with_hash(&hm.pubkey(), &l.line, 9_000 * USDC, [7u8; 32]);
+    assert_err(
+        env.exec(
+            vec![memo_ix(&MEMO_PROGRAM_ID, json.as_bytes()), wrong],
+            vec![hm.insecure_clone()],
+        ),
+        E::ReportMemoMissing,
+    );
+    // Nothing was recorded.
+    let s = env.line_state(&l.line);
+    assert_eq!(
+        (s.last_attestation, s.last_equity, s.last_report_hash),
+        (
+            before.last_attestation,
+            before.last_equity,
+            before.last_report_hash
+        )
+    );
+
+    // Memo v2 before the attestation: accepted and recorded.
+    env.warp(60);
+    assert_ok(env.exec(
+        vec![memo_ix(&MEMO_PROGRAM_ID, json.as_bytes()), attest(&env)],
+        vec![hm.insecure_clone()],
+    ));
+    let s = env.line_state(&l.line);
+    assert_eq!(
+        (s.last_attestation, s.last_equity, s.last_report_hash),
+        (env.now(), 9_000 * USDC, hash)
+    );
+
+    // The memo may come after the attestation, among other memos, or be a legacy v1 memo.
+    env.warp(60);
+    let json2 = env.report_json(&l.line, 8_000 * USDC);
+    let hash2 = sha256(json2.as_bytes());
+    assert_ok(env.exec(
+        vec![
+            memo_ix(&MEMO_PROGRAM_ID, b"unrelated note"),
+            env.attest_ix_with_hash(&hm.pubkey(), &l.line, 8_000 * USDC, hash2),
+            memo_ix(&MEMO_V1_PROGRAM_ID, json2.as_bytes()),
+        ],
+        vec![hm.insecure_clone()],
+    ));
+    assert_eq!(env.line_state(&l.line).last_report_hash, hash2);
+}
+
+#[test]
+fn set_share_metadata_creates_then_updates_for_the_authority_only() {
+    let mut env = Env::new();
+    env.load_token_metadata();
+    let council = env.authority.insecure_clone();
+    let senior = env.senior;
+    let fender = env.fender;
+
+    // Not the authority: rejected for both tranches.
+    let stranger = Keypair::new();
+    env.svm.airdrop(&stranger.pubkey(), 1_000_000_000).unwrap();
+    for t in [0, 1] {
+        assert_err(
+            env.set_share_metadata(&stranger, t, "Fake", "FAKE", "https://example.com"),
+            E::Unauthorized,
+        );
+    }
+    let hm = env.harbor.insecure_clone();
+    assert_err(
+        env.set_share_metadata(&hm, 0, "Fake", "FAKE", ""),
+        E::Unauthorized,
+    );
+    // Tranche and mint must agree.
+    let i = env.set_share_metadata_ix(
+        &council.pubkey(),
+        1,
+        &senior,
+        "Bollard Senior USDC",
+        "blUSDC",
+        "",
+    );
+    assert_err(
+        env.exec(vec![i], vec![council.insecure_clone()]),
+        E::InvalidTranche,
+    );
+    let i = env.set_share_metadata_ix(&council.pubkey(), 2, &senior, "x", "x", "");
+    assert_err(
+        env.exec(vec![i], vec![council.insecure_clone()]),
+        E::InvalidTranche,
+    );
+    // Token Metadata's string limits are checked up front.
+    assert_err(
+        env.set_share_metadata(&council, 0, &"n".repeat(33), "blUSDC", ""),
+        E::InvalidParams,
+    );
+    assert_err(
+        env.set_share_metadata(&council, 0, "Bollard Senior USDC", "TOOLONGSYMB", ""),
+        E::InvalidParams,
+    );
+    assert!(env
+        .svm
+        .get_account(&Env::metadata_pda(&senior))
+        .map_or(true, |a| a.lamports == 0));
+
+    // Create both.
+    let meta = assert_ok(env.set_share_metadata(
+        &council,
+        0,
+        "Bollard Senior USDC",
+        "blUSDC",
+        "https://bollard.credit/tokens/blusdc.json",
+    ));
+    assert!(event_count(&meta) >= 1);
+    println!(
+        "set_share_metadata (create) {} CU",
+        meta.compute_units_consumed
+    );
+    assert!(meta.compute_units_consumed < 200_000);
+    assert_ok(env.set_share_metadata(
+        &council,
+        1,
+        "Bollard Fender USDC",
+        "bfUSDC",
+        "https://bollard.credit/tokens/bfusdc.json",
+    ));
+    assert_eq!(
+        env.token_metadata(&senior),
+        (
+            council.pubkey(),
+            senior,
+            "Bollard Senior USDC".to_string(),
+            "blUSDC".to_string(),
+            "https://bollard.credit/tokens/blusdc.json".to_string()
+        )
+    );
+    assert_eq!(
+        env.token_metadata(&fender),
+        (
+            council.pubkey(),
+            fender,
+            "Bollard Fender USDC".to_string(),
+            "bfUSDC".to_string(),
+            "https://bollard.credit/tokens/bfusdc.json".to_string()
+        )
+    );
+
+    // Calling again updates in place.
+    let meta = assert_ok(env.set_share_metadata(
+        &council,
+        0,
+        "Bollard Senior",
+        "blUSD",
+        "https://bollard.credit/tokens/blusdc-v2.json",
+    ));
+    println!(
+        "set_share_metadata (update) {} CU",
+        meta.compute_units_consumed
+    );
+    let (ua, mint, name, symbol, uri) = env.token_metadata(&senior);
+    assert_eq!(
+        (ua, mint, name.as_str(), symbol.as_str(), uri.as_str()),
+        (
+            council.pubkey(),
+            senior,
+            "Bollard Senior",
+            "blUSD",
+            "https://bollard.credit/tokens/blusdc-v2.json"
+        )
+    );
+    // Others still cannot update it.
+    assert_err(
+        env.set_share_metadata(&stranger, 0, "Fake", "FAKE", ""),
+        E::Unauthorized,
+    );
+    // The mint authority is still the pool, and pool state is untouched.
+    let mint_acc = env.svm.get_account(&senior).unwrap();
+    assert_eq!(&mint_acc.data[4..36], env.pool.as_ref());
 }

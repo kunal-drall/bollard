@@ -58,6 +58,8 @@ pub enum BollardError {
     InsufficientFees,
     #[msg("Malformed instructions sysvar")]
     InvalidSysvar,
+    #[msg("No Memo in this transaction hashes to report_hash")]
+    ReportMemoMissing,
 }
 
 /// Shared check helper. One out-of-line call per check keeps the program

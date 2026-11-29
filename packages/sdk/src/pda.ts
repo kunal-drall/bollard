@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { PROGRAM_ID, SEEDS } from "./constants";
+import { PROGRAM_ID, SEEDS, TOKEN_METADATA_PROGRAM_ID } from "./constants";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
@@ -50,6 +50,17 @@ export function collateralVaultPda(line: PublicKey, programId: PublicKey = PROGR
 /** PendingChange: `["change", pool, id u32 LE]`. */
 export function changePda(pool: PublicKey, id: number, programId: PublicKey = PROGRAM_ID): PublicKey {
   return pda([utf8(SEEDS.change), pool.toBytes(), u32le(id)], programId);
+}
+
+/**
+ * Metaplex metadata of a share mint (written by `set_share_metadata`):
+ * `["metadata", token_metadata_program, mint]` under the Token Metadata program.
+ */
+export function shareMetadataPda(mint: PublicKey): PublicKey {
+  return pda(
+    [utf8(SEEDS.metadata), TOKEN_METADATA_PROGRAM_ID.toBytes(), mint.toBytes()],
+    TOKEN_METADATA_PROGRAM_ID,
+  );
 }
 
 /** Every address that hangs off one pool. */

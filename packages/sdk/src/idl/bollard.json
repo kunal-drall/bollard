@@ -912,6 +912,176 @@
       ]
     },
     {
+      "name": "set_share_metadata",
+      "discriminator": [
+        106,
+        202,
+        192,
+        212,
+        13,
+        208,
+        211,
+        35
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "docs": [
+            "Risk Council: pays for the metadata account and becomes its update authority."
+          ],
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool",
+          "docs": [
+            "Mint authority of both share mints; signs the Metaplex CPI as a PDA."
+          ]
+        },
+        {
+          "name": "share_mint",
+          "docs": [
+            "The pool's Senior (tranche 0) or Fender (tranche 1) mint."
+          ]
+        },
+        {
+          "name": "metadata",
+          "docs": [
+            "Metaplex metadata PDA of `share_mint`, created or updated by Token Metadata."
+          ],
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  101,
+                  116,
+                  97,
+                  100,
+                  97,
+                  116,
+                  97
+                ]
+              },
+              {
+                "kind": "const",
+                "value": [
+                  11,
+                  112,
+                  101,
+                  177,
+                  227,
+                  209,
+                  124,
+                  69,
+                  56,
+                  157,
+                  82,
+                  127,
+                  107,
+                  4,
+                  195,
+                  205,
+                  88,
+                  184,
+                  108,
+                  115,
+                  26,
+                  160,
+                  253,
+                  181,
+                  73,
+                  182,
+                  209,
+                  188,
+                  3,
+                  248,
+                  41,
+                  70
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "share_mint"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                11,
+                112,
+                101,
+                177,
+                227,
+                209,
+                124,
+                69,
+                56,
+                157,
+                82,
+                127,
+                107,
+                4,
+                195,
+                205,
+                88,
+                184,
+                108,
+                115,
+                26,
+                160,
+                253,
+                181,
+                73,
+                182,
+                209,
+                188,
+                3,
+                248,
+                41,
+                70
+              ]
+            }
+          }
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "token_metadata_program",
+          "address": "metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "tranche",
+          "type": "u8"
+        },
+        {
+          "name": "name",
+          "type": "string"
+        },
+        {
+          "name": "symbol",
+          "type": "string"
+        },
+        {
+          "name": "uri",
+          "type": "string"
+        }
+      ]
+    },
+    {
       "name": "tighten",
       "discriminator": [
         123,
@@ -1349,6 +1519,19 @@
         172,
         23
       ]
+    },
+    {
+      "name": "ShareMetadataSet",
+      "discriminator": [
+        40,
+        99,
+        178,
+        110,
+        127,
+        67,
+        58,
+        252
+      ]
     }
   ],
   "errors": [
@@ -1491,6 +1674,11 @@
       "code": 6027,
       "name": "InvalidSysvar",
       "msg": "Malformed instructions sysvar"
+    },
+    {
+      "code": 6028,
+      "name": "ReportMemoMissing",
+      "msg": "No Memo in this transaction hashes to report_hash"
     }
   ],
   "types": [
@@ -2404,6 +2592,33 @@
           }
         ]
       }
+    },
+    {
+      "name": "ShareMetadataSet",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "tranche",
+            "type": "u8"
+          },
+          {
+            "name": "created",
+            "docs": [
+              "True when the metadata account was created, false when it was updated."
+            ],
+            "type": "bool"
+          }
+        ]
+      }
     }
   ],
   "constants": [
@@ -2431,6 +2646,14 @@
       "name": "LINE_SEED",
       "type": "bytes",
       "value": "[108, 105, 110, 101]"
+    },
+    {
+      "name": "METADATA_SEED",
+      "docs": [
+        "Metadata PDA prefix: `[\"metadata\", TOKEN_METADATA_ID, mint]` under TOKEN_METADATA_ID."
+      ],
+      "type": "bytes",
+      "value": "[109, 101, 116, 97, 100, 97, 116, 97]"
     },
     {
       "name": "MIN_AVAIL_FACTOR_BPS",

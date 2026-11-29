@@ -34,3 +34,18 @@ pub const TIGHTEN_MARGIN_CALL: u8 = 2;
 pub const IX_SYSVAR: Pubkey = pubkey!("Sysvar1nstructions1111111111111111111111111");
 /// System Program `AdvanceNonceAccount` discriminator (u32 LE).
 pub const ADVANCE_NONCE_IX: u32 = 4;
+
+/// SPL Memo v2 and the legacy v1 program. `post_attestation` requires a Memo in
+/// the same transaction whose data hashes to `report_hash`.
+pub const MEMO_PROGRAM_ID: Pubkey = pubkey!("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+pub const MEMO_V1_PROGRAM_ID: Pubkey = pubkey!("Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo");
+
+/// Metaplex Token Metadata program (share-token name, symbol and URI).
+pub const TOKEN_METADATA_ID: Pubkey = pubkey!("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
+/// Metadata PDA prefix: `["metadata", TOKEN_METADATA_ID, mint]` under TOKEN_METADATA_ID.
+#[constant]
+pub const METADATA_SEED: &[u8] = b"metadata";
+/// Token Metadata limits on the strings it stores.
+pub const MAX_NAME_LEN: usize = 32;
+pub const MAX_SYMBOL_LEN: usize = 10;
+pub const MAX_URI_LEN: usize = 200;

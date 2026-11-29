@@ -1,6 +1,6 @@
 ---
 title: Instructions
-description: All eighteen instructions of the bollard program, with signer, arguments, accounts created, checks in order and effects.
+description: All nineteen instructions of the bollard program, with signer, arguments, accounts created, checks in order and effects.
 ---
 
 Every instruction that touches a line accrues its interest first (`accrue_line`), and every instruction that touches the pool accrues Senior's claim first (`accrue_pool`). Every state change emits an Anchor event; names and fields are in [Errors and events](/docs/program/errors-and-events), along with the error code for each failed check below.
@@ -27,6 +27,7 @@ Where the program's IDL was available at build time, each instruction also lists
 | [`execute_change`](#execute_change) | anyone | Apply a queued change after its `eta`. |
 | [`set_paused`](#set_paused) | guardian or authority | Pause or unpause deposits and draws. |
 | [`withdraw_fees`](#withdraw_fees) | authority | Withdraw protocol fees. |
+| [`set_share_metadata`](#set_share_metadata) | authority | Set the Senior or Fender token's name, symbol and URI. |
 
 ## Pool setup
 
@@ -178,9 +179,11 @@ Effect:
 | Signer | `pool.harbormaster` |
 | Arguments | `equity: u64`, `report_hash: [u8; 32]` |
 
+Checks: the durable-nonce guard, then the report memo: some top-level Memo instruction in the same transaction (SPL Memo `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` or the legacy `Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo`) must carry data whose SHA-256 equals `report_hash`, or the instruction fails with `ReportMemoMissing`. The program does not parse the JSON.
+
 Effect: sets `last_attestation = now`, `last_equity = equity`, `last_report_hash = report_hash`. If the line is frozen with `frozen_by = StaleData`, it returns to Active.
 
-By convention the same transaction carries the report JSON in a Memo instruction, and `report_hash` is its SHA-256. See [Harbormaster](/docs/harbormaster#signed-memo-backed-reports).
+See [Harbormaster](/docs/harbormaster#signed-memo-backed-reports) for the report format.
 
 <IdlInstruction name="post_attestation" />
 
@@ -276,6 +279,17 @@ Effect: sets `paused_deposits` and `paused_draws`.
 Checks: `amount ≤ fees_owed`. Effect: `fees_owed −= amount` and moves `amount` USDC from the cash vault to the authority's USDC associated token account.
 
 <IdlInstruction name="withdraw_fees" />
+
+### `set_share_metadata`
+
+| | |
+|---|---|
+| Signer | `pool.authority` (pays rent and becomes the metadata's update authority). Durable-nonce guard. |
+| Arguments | `tranche: u8` (0 Senior, 1 Fender), `name: String` (≤ 32 bytes), `symbol: String` (≤ 10 bytes), `uri: String` (≤ 200 bytes) |
+
+Checks: `share_mint` is the pool's mint for `tranche`; the string lengths. Effect: creates the mint's Metaplex Token Metadata account (`CreateMetadataAccountV3`, the pool PDA signing as mint authority) or, if it exists, updates its name, symbol and URI (`UpdateMetadataAccountV2`). Seller fee 0, no creators, mutable. Nothing in the pool changes.
+
+<IdlInstruction name="set_share_metadata" />
 
 ## Keepers
 

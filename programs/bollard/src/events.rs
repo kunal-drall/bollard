@@ -136,3 +136,12 @@ pub struct FeesWithdrawn {
     pub amount: u64,
     pub fees_owed: u64,
 }
+
+#[event]
+pub struct ShareMetadataSet {
+    pub pool: Pubkey,
+    pub mint: Pubkey,
+    pub tranche: u8,
+    /// True when the metadata account was created, false when it was updated.
+    pub created: bool,
+}
