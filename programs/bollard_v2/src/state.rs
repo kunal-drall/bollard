@@ -24,6 +24,20 @@ pub struct Pool {
     pub senior_escrow: Pubkey,
     /// Fender shares still inside their lockup.
     pub fender_escrow: Pubkey,
+    /// Token program of the Fender mint: classic SPL Token, or Token-2022 for a
+    /// gated pool (DefaultAccountState = Frozen, freeze authority held by Token ACL).
+    /// Senior is always classic SPL Token.
+    pub fender_token_program: Pubkey,
+    /// Solana Attestation Service credential (issuer) whose attestations gate
+    /// deposits, and the schemas required for Senior (lender) and Fender
+    /// (professional investor) deposits. A zero schema disables that check.
+    pub credential: Pubkey,
+    pub lender_schema: Pubkey,
+    pub professional_schema: Pubkey,
+    /// Stable held in the cash vault as booked by the program. Every value and
+    /// liquidity formula reads this, never the vault balance, so tokens sent to
+    /// the vault directly (donations) change nothing.
+    pub cash: u64,
     /// Senior's accrued claim in stable base units.
     pub senior_claim: u64,
     pub senior_last_accrual: i64,
@@ -98,9 +112,9 @@ impl Pool {
         Ok(())
     }
 
-    pub fn book(&self, cash: u64) -> math::PoolBook {
+    pub fn book(&self) -> math::PoolBook {
         math::PoolBook {
-            cash,
+            cash: self.cash,
             fees_owed: self.fees_owed,
             pending_payouts: self.pending_payouts,
             total_principal_out: self.total_principal_out,
@@ -110,24 +124,60 @@ impl Pool {
         }
     }
 
-    pub fn value(&self, cash: u64) -> u64 {
-        math::pool_value(&self.book(cash))
+    pub fn value(&self) -> u64 {
+        math::pool_value(&self.book())
     }
 
     /// Cash that is neither owed to the protocol nor set aside for filled redemptions.
-    pub fn free_cash(&self, cash: u64) -> u64 {
-        cash.saturating_sub(self.fees_owed)
+    pub fn free_cash(&self) -> u64 {
+        self.cash
+            .saturating_sub(self.fees_owed)
             .saturating_sub(self.pending_payouts)
     }
 
     /// Free cash that can leave the pool and still keep the buffer.
-    pub fn liquidity(&self, cash: u64) -> u64 {
+    pub fn liquidity(&self) -> u64 {
         math::liquidity_above_buffer(
-            self.free_cash(cash),
-            self.value(cash),
+            self.free_cash(),
+            self.value(),
             self.buffer_bps,
             self.total_principal_out > 0,
         )
+    }
+
+    /// Book stable into (`+`) or out of (`-`) the cash vault.
+    pub fn add_cash(&mut self, amount: u64) -> Result<()> {
+        self.cash = self
+            .cash
+            .checked_add(amount)
+            .ok_or(BollardError::MathOverflow)?;
+        Ok(())
+    }
+
+    pub fn sub_cash(&mut self, amount: u64) -> Result<()> {
+        self.cash = self
+            .cash
+            .checked_sub(amount)
+            .ok_or(BollardError::InsufficientLiquidity)?;
+        Ok(())
+    }
+
+    /// Token program that owns the share mint of `tranche`.
+    pub fn share_program(&self, tranche: u8) -> Pubkey {
+        if tranche == TRANCHE_FENDER {
+            self.fender_token_program
+        } else {
+            anchor_spl::token::ID
+        }
+    }
+
+    /// The SAS schema a depositor into `tranche` must hold (default = no check).
+    pub fn schema_for(&self, tranche: u8) -> Pubkey {
+        if tranche == TRANCHE_FENDER {
+            self.professional_schema
+        } else {
+            self.lender_schema
+        }
     }
 
     pub fn tranche_mint(&self, tranche: u8) -> Option<Pubkey> {
@@ -158,8 +208,9 @@ pub enum FreezeReason {
     Council,
 }
 
-/// Every loosening (and every covenant edit) waits on the pool's timelock.
-/// Kinds 0-6 target a Line; kinds 7-9 target a CollateralAsset.
+/// Every loosening (and every covenant edit, asset listing and role change)
+/// waits on the pool's timelock. Kinds 0-6 target a Line, 7-10 a
+/// CollateralAsset, and 11-16 the Pool itself (the new key is the change's target).
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace, Debug)]
 pub enum ChangeKind {
     /// Line limit to `value` (must raise).
@@ -180,16 +231,40 @@ pub enum ChangeKind {
     LowerHaircut,
     /// Asset max share up to `value` bps (must raise, <= 10_000).
     RaiseMaxShare,
-    /// Re-enable a disabled asset (`value` ignored).
+    /// Enable a disabled asset (`value` ignored). New assets start disabled,
+    /// so this is how an asset is listed.
     EnableAsset,
+    /// Allow par pricing (feed id 0) for a mint other than the pool's stable.
+    /// Must execute before EnableAsset can be queued for such an asset.
+    AllowPar,
+    /// Pool authority (Risk Council) to the target key, e.g. a Squads v4 vault.
+    TransferAuthority,
+    /// Guardian to the target key.
+    SetGuardian,
+    /// Harbormaster to the target key.
+    SetHarbormaster,
+    /// SAS credential to the target key (default = gating off).
+    SetCredential,
+    /// Senior (lender) schema to the target key (default = no Senior check).
+    SetLenderSchema,
+    /// Fender (professional investor) schema to the target key (default = no Fender check).
+    SetProfessionalSchema,
 }
 
 impl ChangeKind {
     pub fn targets_asset(&self) -> bool {
         matches!(
             self,
-            ChangeKind::LowerHaircut | ChangeKind::RaiseMaxShare | ChangeKind::EnableAsset
+            ChangeKind::LowerHaircut
+                | ChangeKind::RaiseMaxShare
+                | ChangeKind::EnableAsset
+                | ChangeKind::AllowPar
         )
+    }
+
+    /// Role and credential kinds: they change a key on the Pool.
+    pub fn targets_pool(&self) -> bool {
+        (*self as u8) >= ChangeKind::TransferAuthority as u8
     }
 }
 
@@ -337,10 +412,10 @@ impl Line {
                 self.transition(line, self.cured_state(), now);
             }
             LineState::Delinquent => {
+                // Without a valuation the loss can still never exceed the debt.
                 let unsecured = match value {
                     Some(v) => debt.saturating_sub(v),
-                    None if debt == 0 => 0,
-                    None => self.booked_loss,
+                    None => self.booked_loss.min(debt),
                 };
                 let new_booked = self.booked_loss.min(unsecured);
                 let released = self.booked_loss - new_booked;
@@ -372,10 +447,16 @@ impl Line {
 #[derive(InitSpace)]
 pub struct PendingChange {
     pub pool: Pubkey,
-    /// The Line (kinds 0-6) or CollateralAsset (kinds 7-9) the change applies to.
+    /// The Line (kinds 0-6) or CollateralAsset (kinds 7-10) the change applies
+    /// to, or the new key for the Pool kinds (11-16).
     pub target: Pubkey,
     pub kind: ChangeKind,
     pub value: u64,
+    /// The target field's value when queued (numeric kinds). `execute_change`
+    /// fails with `ChangeStale` if it has moved since.
+    pub from: u64,
+    /// The same for the Pool kinds: the key being replaced.
+    pub from_key: Pubkey,
     pub proposer: Pubkey,
     pub eta: i64,
     pub executed: bool,
@@ -405,8 +486,15 @@ pub struct CollateralAsset {
     pub recovery_vault: Pubkey,
     /// Seized tokens held in `recovery_vault`, not yet sold.
     pub recovery_amount: u64,
-    /// Haircut value those tokens were booked at (part of `pool.recovery_value`).
+    /// Haircut value those tokens were booked at (part of `pool.recovery_value`),
+    /// marked down (never up) by `mark_recovery` and `record_recovery`.
     pub recovery_value: u64,
+    /// Haircut in force when the tokens now held were seized (the lowest one if
+    /// several seizures are pooled). Marks and sale floors use it, not the
+    /// asset's current haircut, so a later tightening cannot cheapen a sale.
+    pub recovery_haircut_bps: u16,
+    /// Par pricing approved for a non-stable mint (`AllowPar`).
+    pub par_allowed: bool,
     pub bump: u8,
     pub recovery_bump: u8,
 }
@@ -416,9 +504,10 @@ impl CollateralAsset {
         self.feed_id == [0u8; 32]
     }
 
-    /// True when valuing this asset needs a Pyth price account.
+    /// True when valuing this asset needs a Pyth price account. Disabled
+    /// assets are still valued (disabling only stops new posts).
     pub fn needs_price(&self) -> bool {
-        self.enabled && !self.is_par()
+        !self.is_par()
     }
 }
 

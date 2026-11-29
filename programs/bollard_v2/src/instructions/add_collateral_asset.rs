@@ -34,8 +34,13 @@ pub struct AddCollateralAsset<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Register a collateral asset (authority only, immediate). `feed_id` all zeros
-/// prices the asset at par (stablecoins); otherwise it is the Pyth feed id.
+/// Register a collateral asset (authority only). `feed_id` all zeros prices the
+/// asset at par (stablecoins); otherwise it is the Pyth feed id.
+///
+/// Only the pool's own stable (at par) is enabled at once. Every other asset is
+/// created disabled, so it cannot be posted until a timelocked `EnableAsset`
+/// change executes; a par-priced asset other than the stable also needs an
+/// executed `AllowPar` change before `EnableAsset` can be queued.
 pub fn handle_add_collateral_asset(
     ctx: Context<AddCollateralAsset>,
     feed_id: [u8; 32],
@@ -48,7 +53,7 @@ pub fn handle_add_collateral_asset(
     let mint = a.mint.key();
     let is_stable = mint == a.pool.stable_mint;
     ensure(
-        haircut_bps < 10_000
+        haircut_bps <= MAX_HAIRCUT_BPS
             && max_share_bps > 0
             && max_share_bps <= 10_000
             && (!is_stable || feed_id == [0u8; 32]),
@@ -90,10 +95,12 @@ pub fn handle_add_collateral_asset(
         decimals,
         haircut_bps,
         max_share_bps,
-        enabled: true,
+        enabled: is_stable,
         recovery_vault,
         recovery_amount: 0,
         recovery_value: 0,
+        recovery_haircut_bps: 0,
+        par_allowed: is_stable,
         bump: ctx.bumps.asset,
         recovery_bump: ctx.bumps.recovery_vault,
     });
@@ -109,7 +116,7 @@ pub fn handle_add_collateral_asset(
         feed_id,
         haircut_bps,
         max_share_bps,
-        enabled: true,
+        enabled: is_stable,
     });
     Ok(())
 }

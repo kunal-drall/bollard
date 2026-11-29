@@ -26,11 +26,14 @@ pub struct DeclareDefault<'info> {
 /// borrower. Seized stable (the pool's own mint) goes straight to the cash vault
 /// at face value; other assets go to the asset's recovery vault, booked at
 /// haircut value in `pool.recovery_value` until `record_recovery` sells them.
+/// Every asset is valued from its oracle (or par) at its current haircut, which
+/// is never 100% and still applies to a disabled asset, so collateral is never
+/// seized at a booked value of zero; only what covers the debt is taken.
 /// Principal and interest are written off and the booked loss released, so the
 /// net loss lands on Fender first through the value formulas.
 ///
 /// Remaining accounts, one group per slot holding collateral, in slot order:
-/// `[asset (w), price (only if the asset is enabled and oracle-priced), mint,
+/// `[asset (w), price (only if the asset is oracle-priced), mint,
 ///   line vault ["collateral", line, mint] (w), asset.recovery_vault (w), token program]`.
 pub fn handle_declare_default<'info>(ctx: Context<'info, DeclareDefault<'info>>) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
@@ -95,18 +98,19 @@ pub fn handle_declare_default<'info>(ctx: Context<'info, DeclareDefault<'info>>)
 
         let pool = &ctx.accounts.pool;
         let is_cash = asset.mint == pool.stable_mint;
-        let (seize, booked) = if is_cash {
+        let (seize, booked, haircut) = if is_cash {
             let face = pos.amount.min(owed);
-            (face, face)
+            (face, face, 0)
         } else {
             let price = price_for(&asset, pos.amount, price_info, pool, now)?;
             let v = asset_value(&asset, pos.amount, price, pool.stable_decimals)?;
             if v <= owed {
-                (pos.amount, v)
+                (pos.amount, v, asset.haircut_bps)
             } else {
                 (
                     math::mul_div_ceil(pos.amount, owed, v)?.min(pos.amount),
                     owed,
+                    asset.haircut_bps,
                 )
             }
         };
@@ -122,7 +126,16 @@ pub fn handle_declare_default<'info>(ctx: Context<'info, DeclareDefault<'info>>)
             seize,
             asset.decimals,
         )?;
-        if !is_cash {
+        if is_cash {
+            ctx.accounts.pool.add_cash(seize)?;
+        } else {
+            // Sale floors and marks use the haircut in force at seizure (the
+            // most lenient one when seizures are pooled), never a later one.
+            asset.recovery_haircut_bps = if asset.recovery_amount == 0 {
+                haircut
+            } else {
+                asset.recovery_haircut_bps.min(haircut)
+            };
             asset.recovery_amount = asset
                 .recovery_amount
                 .checked_add(seize)

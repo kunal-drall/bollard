@@ -79,9 +79,14 @@ pub fn split(pool_value: u64, senior_claim: u64) -> (u64, u64) {
 }
 
 /// Shares minted for a deposit at NAV. NAV is 1.0 when supply is zero.
+///
+/// With no shares outstanding, any value left in the tranche (dust, or value
+/// that accrued after the last holder left) is minted to the depositor as extra
+/// shares, so the tranche restarts at NAV 1.0 and a 1-unit first deposit can
+/// never price later deposits off an inflated NAV.
 pub fn shares_for_deposit(amount: u64, supply: u64, value: u64) -> Result<u64> {
     if supply == 0 {
-        return Ok(amount);
+        return amount.checked_add(value).ok_or(BollardError::MathOverflow.into());
     }
     ensure(value != 0, BollardError::TrancheWipedOut)?;
     mul_div(amount, supply, value)
@@ -210,6 +215,8 @@ mod tests {
     #[test]
     fn nav() {
         assert_eq!(shares_for_deposit(100, 0, 0).unwrap(), 100);
+        // Residual value with no shares: restart at NAV 1.0.
+        assert_eq!(shares_for_deposit(1, 0, 10_000).unwrap(), 10_001);
         assert_eq!(shares_for_deposit(100, 1_000, 2_000).unwrap(), 50);
         assert!(shares_for_deposit(100, 1_000, 0).is_err());
         assert_eq!(payout_for_redeem(50, 1_000, 2_000).unwrap(), 100);

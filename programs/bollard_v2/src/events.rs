@@ -7,6 +7,8 @@ pub struct PoolInitialized {
     pub authority: Pubkey,
     pub stable_mint: Pubkey,
     pub stable_token_program: Pubkey,
+    /// SPL Token, or Token-2022 for a gated (allowlisted) Fender.
+    pub fender_token_program: Pubkey,
 }
 
 #[event]
@@ -148,6 +150,23 @@ pub struct RecoveryRecorded {
     pub proceeds: u64,
     /// Booked recovery value released for the sold tokens.
     pub released: u64,
+}
+
+#[event]
+pub struct RecoveryMarked {
+    pub pool: Pubkey,
+    pub asset: Pubkey,
+    /// The asset's booked recovery value after the mark-down.
+    pub recovery_value: u64,
+    pub pool_recovery_value: u64,
+}
+
+#[event]
+pub struct FenderGated {
+    pub pool: Pubkey,
+    pub mint: Pubkey,
+    /// Number of gate lists the Fender thaw now checks.
+    pub lists: u8,
 }
 
 #[event]

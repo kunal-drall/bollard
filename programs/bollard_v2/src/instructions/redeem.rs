@@ -3,9 +3,8 @@ use crate::error::{ensure, BollardError};
 use crate::events::Redeemed;
 use crate::math;
 use crate::state::*;
-use crate::token::{burn_from_user, mint_supply, token_amount, transfer_from_pool};
+use crate::token::{burn_from_user, mint_supply, transfer_from_pool};
 use anchor_lang::prelude::*;
-use anchor_spl::token::Token;
 use anchor_spl::token_interface::TokenInterface;
 
 #[derive(Accounts)]
@@ -16,7 +15,7 @@ pub struct Redeem<'info> {
     /// CHECK: the pool's stable mint (address checked); passed to `transfer_checked`.
     #[account(address = pool.stable_mint @ BollardError::WrongMint)]
     pub stable_mint: UncheckedAccount<'info>,
-    /// CHECK: the pool's cash vault (address checked); balance read by `token_amount`.
+    /// CHECK: the pool's cash vault (address checked).
     #[account(mut, address = pool.cash_vault)]
     pub cash_vault: UncheckedAccount<'info>,
     /// CHECK: address checked against the pool.
@@ -34,12 +33,20 @@ pub struct Redeem<'info> {
     pub lender_stable: UncheckedAccount<'info>,
     #[account(address = pool.stable_token_program @ BollardError::WrongMint)]
     pub stable_token_program: Interface<'info, TokenInterface>,
-    pub token_program: Program<'info, Token>,
+    /// The Fender mint's token program (`pool.fender_token_program`).
+    #[account(address = pool.fender_token_program @ BollardError::WrongMint)]
+    pub fender_token_program: Interface<'info, TokenInterface>,
 }
 
 /// Instant redemption, Fender only, inside a redemption window. Senior uses
-/// `request_redeem` and epochs (`UseRedemptionQueue`).
-pub fn handle_redeem(ctx: Context<Redeem>, tranche: u8, shares: u64) -> Result<()> {
+/// `request_redeem` and epochs (`UseRedemptionQueue`). `min_payout`: the least
+/// stable the lender accepts (`SlippageExceeded`).
+pub fn handle_redeem(
+    ctx: Context<Redeem>,
+    tranche: u8,
+    shares: u64,
+    min_payout: u64,
+) -> Result<()> {
     ensure(shares > 0, BollardError::ZeroAmount)?;
     ensure(tranche != TRANCHE_SENIOR, BollardError::UseRedemptionQueue)?;
     ensure(tranche == TRANCHE_FENDER, BollardError::InvalidTranche)?;
@@ -47,7 +54,6 @@ pub fn handle_redeem(ctx: Context<Redeem>, tranche: u8, shares: u64) -> Result<(
     let a = &ctx.accounts;
     let senior_supply = mint_supply(&a.senior_mint)?;
     let supply = mint_supply(&a.fender_mint)?;
-    let cash = token_amount(&a.cash_vault)?;
 
     let pool = &mut ctx.accounts.pool;
     ensure(
@@ -60,12 +66,13 @@ pub fn handle_redeem(ctx: Context<Redeem>, tranche: u8, shares: u64) -> Result<(
         BollardError::RedemptionWindowClosed,
     )?;
     pool.accrue(now)?;
-    let pv = pool.value(cash);
+    let pv = pool.value();
     let (senior_value, fender_value) = math::split(pv, pool.senior_claim);
     let payout = math::payout_for_redeem(shares, supply, fender_value)?;
     ensure(payout > 0, BollardError::ZeroAmount)?;
+    ensure(payout >= min_payout, BollardError::SlippageExceeded)?;
 
-    let free = pool.free_cash(cash);
+    let free = pool.free_cash();
     ensure(payout <= free, BollardError::InsufficientLiquidity)?;
     let pv_after = pv - payout;
     if pool.total_principal_out > 0 {
@@ -82,15 +89,17 @@ pub fn handle_redeem(ctx: Context<Redeem>, tranche: u8, shares: u64) -> Result<(
     // must still fit in the cash above the buffer after this payout.
     if pool.queued_shares > 0 {
         let queued_value = math::mul_div(pool.queued_shares, senior_value, senior_supply)?;
-        let room = pool.liquidity(cash);
+        let room = pool.liquidity();
         ensure(
             payout.saturating_add(queued_value) <= room,
             BollardError::SeniorQueueFirst,
         )?;
     }
+    pool.sub_cash(payout)?;
 
     let a = &ctx.accounts;
     burn_from_user(
+        a.fender_token_program.key,
         &a.fender_mint,
         &a.lender_shares,
         &a.lender.to_account_info(),

@@ -58,6 +58,11 @@ pub const TIGHTEN_FREEZE: u8 = 0;
 pub const TIGHTEN_CUT_FACTOR: u8 = 1;
 pub const TIGHTEN_MARGIN_CALL: u8 = 2;
 
+/// Highest haircut any asset can carry (registration or tightening), so no
+/// asset can be marked to zero: seizure books and recovery floors stay positive.
+#[constant]
+pub const MAX_HAIRCUT_BPS: u16 = 9_000;
+
 pub const ASSET_RAISE_HAIRCUT: u8 = 0;
 pub const ASSET_LOWER_MAX_SHARE: u8 = 1;
 pub const ASSET_DISABLE: u8 = 2;
@@ -87,3 +92,24 @@ pub const MAX_URI_LEN: usize = 200;
 pub const PYTH_RECEIVER_ID: Pubkey = pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
 /// Anchor discriminator of `PriceUpdateV2`: sha256("account:PriceUpdateV2")[..8].
 pub const PRICE_UPDATE_V2_DISC: [u8; 8] = [34, 241, 35, 99, 157, 126, 244, 205];
+
+/// BPF upgradeable loader: owner of the program's ProgramData account, whose
+/// upgrade authority is the only key allowed to `initialize_pool`.
+pub const BPF_UPGRADEABLE_LOADER_ID: Pubkey =
+    pubkey!("BPFLoaderUpgradeab1e11111111111111111111111");
+
+/// Solana Attestation Service. Attestation PDA:
+/// `["attestation", credential, schema, nonce]`, where the nonce is the subject wallet.
+pub const SAS_PROGRAM_ID: Pubkey = pubkey!("22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG");
+pub const SAS_ATTESTATION_SEED: &[u8] = b"attestation";
+/// SAS account discriminator (first byte) of an Attestation.
+pub const SAS_ATTESTATION_DISC: u8 = 2;
+
+/// Token ACL (sRFC-37): holds a gated Fender mint's freeze authority in the
+/// MintConfig PDA `["MINT_CONFIG", mint]` and thaws accounts the gate approves.
+pub const TOKEN_ACL_ID: Pubkey = pubkey!("TACLkU6CiCdkQN2MjoyDkVg2yAH9zkxiHDsiztQ52TP");
+pub const TOKEN_ACL_MINT_CONFIG_SEED: &[u8] = b"MINT_CONFIG";
+/// Token ACL's reference allow/block-list gate. Thaw extra metas PDA:
+/// `["thaw_extra_account_metas", mint]` under the gate.
+pub const ACL_GATE_ID: Pubkey = pubkey!("GATEzzqxhJnsWF6vHRsgtixxSB8PaQdcqGEVTEHWiULz");
+pub const ACL_THAW_METAS_SEED: &[u8] = b"thaw_extra_account_metas";

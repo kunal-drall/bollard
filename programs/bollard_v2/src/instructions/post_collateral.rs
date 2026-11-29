@@ -31,7 +31,9 @@ pub struct PostCollateral<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Anyone can add collateral. Remaining accounts (optional): the line's
+/// Anyone can top up an asset the line already holds; only the borrower can
+/// add a new asset (a new slot), so strangers cannot fill the line's slots with
+/// dust. Remaining accounts (optional): the line's
 /// valuation accounts (see `oracle::value_line`, describing the slots after this
 /// post). With them, a margin call is cured and a delinquent line's booked loss
 /// shrinks right away; without them only a zero debt cures.
@@ -50,6 +52,10 @@ pub fn handle_post_collateral(ctx: Context<PostCollateral>, amount: u64) -> Resu
     let slot = match line.slot_of(&mint) {
         Some(s) => s,
         None => {
+            ensure(
+                ctx.accounts.payer.key() == line.borrower,
+                BollardError::Unauthorized,
+            )?;
             let s = line
                 .slot_of(&Pubkey::default())
                 .ok_or(BollardError::TooManyPositions)?;

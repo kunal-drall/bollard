@@ -55,6 +55,7 @@ pub fn handle_repay(ctx: Context<Repay>, amount: u64) -> Result<()> {
         .fees_owed
         .checked_add(fee)
         .ok_or(BollardError::MathOverflow)?;
+    pool.add_cash(interest_paid + principal_paid)?;
     let value = value_line(pool, line, ctx.remaining_accounts, now)?;
     if let Some(v) = value {
         line.set_value(v, now);

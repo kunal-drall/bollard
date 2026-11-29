@@ -4,7 +4,7 @@ use crate::events::EpochProcessed;
 use crate::instructions::store;
 use crate::math;
 use crate::state::*;
-use crate::token::{burn_from_pool, create_pda_account, mint_supply, token_amount};
+use crate::token::{burn_from_pool, create_pda_account, mint_supply};
 use anchor_lang::prelude::*;
 use anchor_spl::token::Token;
 
@@ -15,9 +15,6 @@ pub struct ProcessEpoch<'info> {
     pub payer: Signer<'info>,
     #[account(mut, dup)]
     pub pool: Box<Account<'info, Pool>>,
-    /// CHECK: the pool's cash vault (address checked); balance read by `token_amount`.
-    #[account(address = pool.cash_vault)]
-    pub cash_vault: UncheckedAccount<'info>,
     /// CHECK: address checked against the pool.
     #[account(mut, address = pool.senior_mint)]
     pub senior_mint: UncheckedAccount<'info>,
@@ -39,7 +36,6 @@ pub fn handle_process_epoch(ctx: Context<ProcessEpoch>) -> Result<()> {
     let now = now()?;
     let a = &ctx.accounts;
     ensure(now >= a.pool.epoch_ends_at, BollardError::EpochNotEnded)?;
-    let cash = token_amount(&a.cash_vault)?;
     let supply = mint_supply(&a.senior_mint)?;
     let id = a.pool.epoch_id;
     let pool_key = a.pool.key();
@@ -48,8 +44,8 @@ pub fn handle_process_epoch(ctx: Context<ProcessEpoch>) -> Result<()> {
     pool.accrue(now)?;
     let requested = pool.queued_shares;
     if requested > 0 {
-        let (senior_value, _) = math::split(pool.value(cash), pool.senior_claim);
-        let room = pool.liquidity(cash);
+        let (senior_value, _) = math::split(pool.value(), pool.senior_claim);
+        let room = pool.liquidity();
         let filled = if senior_value == 0 {
             0
         } else {

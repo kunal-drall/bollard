@@ -106,6 +106,18 @@ pub enum BollardError {
     ChangeCancelled,
     #[msg("Change target does not match the change kind")]
     WrongChangeTarget,
+    #[msg("The target changed since this change was queued")]
+    ChangeStale,
+    #[msg("Result is below the caller's minimum (slippage)")]
+    SlippageExceeded,
+    #[msg("Missing or invalid Solana Attestation Service credential")]
+    InvalidCredential,
+    #[msg("Credential attestation has expired")]
+    CredentialExpired,
+    #[msg("Share token account is frozen: thaw it through Token ACL first")]
+    ShareAccountFrozen,
+    #[msg("Par pricing for this mint needs an executed AllowPar change")]
+    ParNotAllowed,
 }
 
 /// Shared check helper. One out-of-line call per check keeps the program

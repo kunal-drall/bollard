@@ -3,7 +3,7 @@ use crate::events::Drawn;
 use crate::math;
 use crate::oracle::require_value;
 use crate::state::*;
-use crate::token::{token_amount, transfer_from_pool};
+use crate::token::transfer_from_pool;
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{TokenAccount, TokenInterface};
 
@@ -15,7 +15,7 @@ pub struct Draw<'info> {
     /// CHECK: the pool's stable mint (address checked); passed to `transfer_checked`.
     #[account(address = pool.stable_mint @ BollardError::WrongMint)]
     pub stable_mint: UncheckedAccount<'info>,
-    /// CHECK: the pool's cash vault (address checked); balance read by `token_amount`.
+    /// CHECK: the pool's cash vault (address checked).
     #[account(mut, address = pool.cash_vault)]
     pub cash_vault: UncheckedAccount<'info>,
     #[account(mut, dup, has_one = pool, has_one = borrower @ BollardError::Unauthorized)]
@@ -35,7 +35,6 @@ pub struct Draw<'info> {
 pub fn handle_draw(ctx: Context<Draw>, amount: u64) -> Result<()> {
     ensure(amount > 0, BollardError::ZeroAmount)?;
     let now = now()?;
-    let cash = token_amount(&ctx.accounts.cash_vault)?;
     let pool = &mut ctx.accounts.pool;
     let line = &mut ctx.accounts.line;
     pool.accrue(now)?;
@@ -79,7 +78,7 @@ pub fn handle_draw(ctx: Context<Draw>, amount: u64) -> Result<()> {
         BollardError::EquityCovenantBreached,
     )?;
     // 8. unsecured exposure covered by Fender
-    let pv = pool.value(cash);
+    let pv = pool.value();
     let (_, fender_value) = math::split(pv, pool.senior_claim);
     ensure(
         debt_after.saturating_sub(value) <= fender_value,
@@ -88,7 +87,7 @@ pub fn handle_draw(ctx: Context<Draw>, amount: u64) -> Result<()> {
     // 9. cash buffer (a draw moves cash into principal, so pool value is unchanged)
     let buffer = math::bps_of(pv, pool.buffer_bps)?;
     let free_after = pool
-        .free_cash(cash)
+        .free_cash()
         .checked_sub(amount)
         .ok_or(BollardError::BelowCashBuffer)?;
     ensure(free_after >= buffer, BollardError::BelowCashBuffer)?;
@@ -98,6 +97,7 @@ pub fn handle_draw(ctx: Context<Draw>, amount: u64) -> Result<()> {
         .total_principal_out
         .checked_add(amount)
         .ok_or(BollardError::MathOverflow)?;
+    pool.sub_cash(amount)?;
     let key = line.key();
     let principal = line.principal;
 

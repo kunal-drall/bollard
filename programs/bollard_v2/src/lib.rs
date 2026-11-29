@@ -5,6 +5,7 @@
 //! through lockups and windows.
 
 pub mod constants;
+pub mod credential;
 pub mod error;
 pub mod events;
 pub mod guard;
@@ -32,12 +33,17 @@ pub mod bollard_v2 {
         handle_initialize_pool(ctx, params)
     }
 
-    pub fn deposit(ctx: Context<Deposit>, tranche: u8, amount: u64) -> Result<()> {
-        handle_deposit(ctx, tranche, amount)
+    pub fn deposit(
+        ctx: Context<Deposit>,
+        tranche: u8,
+        amount: u64,
+        min_shares: u64,
+    ) -> Result<()> {
+        handle_deposit(ctx, tranche, amount, min_shares)
     }
 
-    pub fn redeem(ctx: Context<Redeem>, tranche: u8, shares: u64) -> Result<()> {
-        handle_redeem(ctx, tranche, shares)
+    pub fn redeem(ctx: Context<Redeem>, tranche: u8, shares: u64, min_payout: u64) -> Result<()> {
+        handle_redeem(ctx, tranche, shares, min_payout)
     }
 
     pub fn unlock_fender(ctx: Context<UnlockFender>) -> Result<()> {
@@ -56,8 +62,12 @@ pub mod bollard_v2 {
         handle_process_epoch(ctx)
     }
 
-    pub fn claim_redeem(ctx: Context<ClaimRedeem>) -> Result<()> {
-        handle_claim_redeem(ctx)
+    pub fn claim_redeem(ctx: Context<ClaimRedeem>, min_payout: u64) -> Result<()> {
+        handle_claim_redeem(ctx, min_payout)
+    }
+
+    pub fn gate_fender<'info>(ctx: Context<'info, GateFender<'info>>) -> Result<()> {
+        handle_gate_fender(ctx)
     }
 
     // ---- line lifecycle ----
@@ -147,6 +157,10 @@ pub mod bollard_v2 {
 
     pub fn record_recovery(ctx: Context<RecordRecovery>, amount: u64, proceeds: u64) -> Result<()> {
         handle_record_recovery(ctx, amount, proceeds)
+    }
+
+    pub fn mark_recovery(ctx: Context<MarkRecovery>) -> Result<()> {
+        handle_mark_recovery(ctx)
     }
 
     // ---- governance ----
