@@ -8,7 +8,9 @@ use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
 use anchor_lang::solana_program::program::invoke_signed;
 
 /// Token Metadata instruction discriminators (one byte, Borsh enum index).
-const CREATE_METADATA_ACCOUNT_V3: u8 = 33;
+/// `Create` (V1) is used rather than the legacy `CreateMetadataAccountV3`,
+/// which Token Metadata refuses for Token-2022 mints (a gated Fender).
+const CREATE: u8 = 42;
 const UPDATE_METADATA_ACCOUNT_V2: u8 = 15;
 
 #[derive(Accounts)]
@@ -40,17 +42,18 @@ pub struct SetShareMetadata<'info> {
     pub system_program: Program<'info, System>,
 }
 
-/// Borsh `DataV2 { name, symbol, uri, seller_fee_basis_points: 0, creators: None,
-/// collection: None, uses: None }`, written by hand to avoid the mpl crate.
-fn push_data_v2(out: &mut Vec<u8>, name: &str, symbol: &str, uri: &str) {
+/// Borsh `name, symbol, uri, seller_fee_basis_points: 0, creators: None`, the
+/// head shared by `DataV2` and `AssetData`, written by hand to avoid the mpl crate.
+fn push_strings(out: &mut Vec<u8>, name: &str, symbol: &str, uri: &str) {
     for s in [name, symbol, uri] {
         out.extend_from_slice(&(s.len() as u32).to_le_bytes());
         out.extend_from_slice(s.as_bytes());
     }
-    out.extend_from_slice(&[0, 0, 0, 0, 0]);
+    out.extend_from_slice(&[0, 0, 0]);
 }
 
-/// Creates the share mint's Metaplex metadata, or updates its name, symbol and
+/// Creates the share mint's Metaplex metadata (Token Metadata `Create`, token
+/// standard Fungible, either token program), or updates its name, symbol and
 /// URI if it already exists. The pool PDA signs as mint authority; the pool
 /// authority is the update authority. Nonce-guarded.
 pub fn handle_set_share_metadata(
@@ -77,30 +80,38 @@ pub fn handle_set_share_metadata(
     let pool = a.pool.to_account_info();
     let exists = *metadata.owner == TOKEN_METADATA_ID && !metadata.data_is_empty();
 
-    let mut data = Vec::with_capacity(20 + name.len() + symbol.len() + uri.len());
+    let mut data = Vec::with_capacity(24 + name.len() + symbol.len() + uri.len());
     let accounts = if exists {
-        // UpdateMetadataAccountV2 { data: Some(DataV2), new_update_authority: None,
-        // primary_sale_happened: None, is_mutable: None }
+        // UpdateMetadataAccountV2 { data: Some(DataV2 { .., collection: None, uses: None }),
+        // new_update_authority: None, primary_sale_happened: None, is_mutable: None }.
+        // The mint is not passed, so this legacy instruction also works for Token-2022.
         data.extend_from_slice(&[UPDATE_METADATA_ACCOUNT_V2, 1]);
-        push_data_v2(&mut data, &name, &symbol, &uri);
-        data.extend_from_slice(&[0, 0, 0]);
+        push_strings(&mut data, &name, &symbol, &uri);
+        data.extend_from_slice(&[0, 0, 0, 0, 0]);
         vec![
             AccountMeta::new(*metadata.key, false),
             AccountMeta::new_readonly(*authority.key, true),
         ]
     } else {
-        // CreateMetadataAccountV3 { data: DataV2, is_mutable: true, collection_details: None }
-        data.push(CREATE_METADATA_ACCOUNT_V3);
-        push_data_v2(&mut data, &name, &symbol, &uri);
-        data.extend_from_slice(&[1, 0]);
+        // Create(V1 { AssetData { .., primary_sale_happened: false, is_mutable: true,
+        // token_standard: Fungible, collection, uses, collection_details, rule_set: None },
+        // decimals: None, print_supply: None }).
+        data.extend_from_slice(&[CREATE, 0]);
+        push_strings(&mut data, &name, &symbol, &uri);
+        data.extend_from_slice(&[0, 1, 2, 0, 0, 0, 0, 0, 0]);
+        // Optional accounts (master edition, token program) are passed as the
+        // Token Metadata program id, which means "none".
         vec![
             AccountMeta::new(*metadata.key, false),
+            AccountMeta::new_readonly(TOKEN_METADATA_ID, false),
             AccountMeta::new_readonly(mint, false),
-            // Mint authority (pool PDA), payer, update authority, system program.
+            // Mint authority (pool PDA), payer, update authority.
             AccountMeta::new_readonly(*pool.key, true),
             AccountMeta::new(*authority.key, true),
             AccountMeta::new_readonly(*authority.key, true),
             AccountMeta::new_readonly(a.system_program.key(), false),
+            AccountMeta::new_readonly(IX_SYSVAR, false),
+            AccountMeta::new_readonly(TOKEN_METADATA_ID, false),
         ]
     };
     let ix = Instruction {
@@ -118,6 +129,7 @@ pub fn handle_set_share_metadata(
             pool,
             authority,
             a.system_program.to_account_info(),
+            a.instructions.to_account_info(),
             a.token_metadata_program.to_account_info(),
         ],
         &[seeds],

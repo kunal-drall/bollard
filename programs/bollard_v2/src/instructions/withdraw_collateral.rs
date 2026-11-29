@@ -4,7 +4,7 @@ use crate::events::CollateralWithdrawn;
 use crate::math;
 use crate::oracle::require_value;
 use crate::state::*;
-use crate::token::{token_amount, transfer_from_pool};
+use crate::token::transfer_from_pool;
 use anchor_lang::prelude::*;
 use anchor_spl::token_interface::{Mint, TokenInterface};
 
@@ -13,9 +13,6 @@ pub struct WithdrawCollateral<'info> {
     pub borrower: Signer<'info>,
     #[account(mut, dup)]
     pub pool: Box<Account<'info, Pool>>,
-    /// CHECK: the pool's cash vault (address checked); balance read by `token_amount`.
-    #[account(address = pool.cash_vault)]
-    pub cash_vault: UncheckedAccount<'info>,
     #[account(mut, dup, has_one = pool, has_one = borrower @ BollardError::Unauthorized)]
     pub line: Box<Account<'info, Line>>,
     #[account(has_one = pool, has_one = mint)]
@@ -34,13 +31,13 @@ pub struct WithdrawCollateral<'info> {
 /// Borrower takes collateral back from an Active line (or leftovers after a
 /// default). Remaining accounts: the line's valuation accounts, required while
 /// the line has debt (ignored when it has none); the ratio and Fender-cover
-/// checks use the value after the withdrawal.
+/// checks use the value after the withdrawal. A slot emptied by the withdrawal
+/// is freed, so the line can take a different asset later.
 pub fn handle_withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64) -> Result<()> {
     ensure(amount > 0, BollardError::ZeroAmount)?;
     let now = now()?;
     let key = ctx.accounts.line.key();
     let mint = ctx.accounts.mint.key();
-    let cash = token_amount(&ctx.accounts.cash_vault)?;
     let pool = &mut ctx.accounts.pool;
     let line = &mut ctx.accounts.line;
     pool.accrue(now)?;
@@ -67,12 +64,15 @@ pub fn handle_withdraw_collateral(ctx: Context<WithdrawCollateral>, amount: u64)
             math::ratio_at_least(v, debt, line.min_collateral_bps),
             BollardError::InsufficientCollateral,
         )?;
-        let (_, fender_value) = math::split(pool.value(cash), pool.senior_claim);
+        let (_, fender_value) = math::split(pool.value(), pool.senior_claim);
         ensure(
             debt.saturating_sub(v) <= fender_value,
             BollardError::ExceedsFenderCover,
         )?;
         line.set_value(v, now);
+    }
+    if position == 0 {
+        line.positions[slot] = Position::default();
     }
 
     let a = &ctx.accounts;

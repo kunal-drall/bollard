@@ -37,6 +37,7 @@ pub fn handle_withdraw_fees(ctx: Context<WithdrawFees>, amount: u64) -> Result<(
         .fees_owed
         .checked_sub(amount)
         .ok_or(BollardError::InsufficientFees)?;
+    pool.sub_cash(amount)?;
     let fees_owed = pool.fees_owed;
 
     let a = &ctx.accounts;

@@ -58,15 +58,16 @@ pub fn read_price(info: &AccountInfo, feed_id: &[u8; 32], pool: &Pool, now: i64)
     })
 }
 
-/// Haircut value of `amount` of `asset` in stable base units. Disabled assets count zero.
-/// `price` must be `Some` for an enabled oracle-priced asset with a non-zero amount.
-pub fn asset_value(
+/// Value of `amount` of `asset` in stable base units after `haircut_bps`.
+/// `price` must be `Some` for an oracle-priced asset with a non-zero amount.
+pub fn value_at(
     asset: &CollateralAsset,
     amount: u64,
     price: Option<Price>,
     stable_decimals: u8,
+    haircut_bps: u16,
 ) -> Result<u64> {
-    if !asset.enabled || amount == 0 {
+    if amount == 0 {
         return Ok(0);
     }
     let raw = match price {
@@ -76,7 +77,19 @@ pub fn asset_value(
             math::par_value(amount, asset.decimals, stable_decimals)?
         }
     };
-    math::after_haircut(raw, asset.haircut_bps)
+    math::after_haircut(raw, haircut_bps)
+}
+
+/// Haircut value of `amount` of `asset` at its current haircut. A disabled
+/// asset keeps its value: disabling only stops new posts, so it cannot be used
+/// to push lines into default or to seize collateral at zero.
+pub fn asset_value(
+    asset: &CollateralAsset,
+    amount: u64,
+    price: Option<Price>,
+    stable_decimals: u8,
+) -> Result<u64> {
+    value_at(asset, amount, price, stable_decimals, asset.haircut_bps)
 }
 
 /// Deserialize a CollateralAsset passed as a raw account and check it belongs to `pool`.
@@ -88,7 +101,7 @@ pub fn load_asset(info: &AccountInfo, pool: &Pubkey) -> Result<CollateralAsset> 
     Ok(asset)
 }
 
-/// Price for an asset when its value needs one: reads the next account from `accs`.
+/// Price for an asset when its value needs one (`price_info` present and a non-zero amount).
 pub fn price_for(
     asset: &CollateralAsset,
     amount: u64,
@@ -106,7 +119,7 @@ pub fn price_for(
 ///
 /// Valuation accounts, in any order: for each slot of the line, its
 /// CollateralAsset, followed by a Pyth `PriceUpdateV2` account when that asset
-/// is enabled and oracle-priced. Every slot holding collateral must appear
+/// is oracle-priced (enabled or not). Every slot holding collateral must appear
 /// exactly once; empty slots may be included or left out.
 ///
 /// Returns `None` when no accounts were passed and the line holds collateral

@@ -1,21 +1,28 @@
 //! Token plumbing. The pool's stablecoin and collateral mints may live under
 //! classic SPL Token or Token-2022, so every transfer is `transfer_checked`
-//! through `anchor_spl::token_interface`. Share mints stay classic SPL Token.
+//! through `anchor_spl::token_interface`. Senior is classic SPL Token; Fender is
+//! classic SPL Token, or Token-2022 with DefaultAccountState = Frozen in a gated pool.
 
 use crate::constants::POOL_SEED;
 use crate::error::{ensure, BollardError};
 use crate::state::Pool;
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::instruction::{AccountMeta, Instruction};
+use anchor_lang::solana_program::program::invoke;
 use anchor_lang::system_program;
 use anchor_spl::token::ID as TOKEN_PROGRAM_ID;
 use anchor_spl::token_2022::ID as TOKEN_2022_PROGRAM_ID;
 use anchor_spl::token_interface::{
-    self, Burn, GetAccountDataSize, InitializeAccount3, InitializeMint2, MintTo, TransferChecked,
+    self, Burn, GetAccountDataSize, InitializeAccount3, InitializeMint2, MintTo, ThawAccount,
+    TransferChecked,
 };
 
 /// SPL Token account and mint sizes.
 pub const TOKEN_ACCOUNT_LEN: u64 = 165;
 pub const MINT_LEN: u64 = 82;
+/// Token-2022 mint with one DefaultAccountState extension:
+/// 165 (padded base) + 1 (account type) + 4 (TLV header) + 1 (state).
+pub const GATED_MINT_LEN: u64 = 171;
 
 /// Create a PDA-addressed account owned by `owner`, signed by the PDA's seeds.
 /// Tolerates lamports sent to the address beforehand (no create_account griefing).
@@ -79,28 +86,25 @@ pub fn create_pda_account<'info>(
     )
 }
 
-/// Mint supply of a classic SPL share mint (bytes 36..44), after checking the
-/// owner program and length. Callers also check the mint's address.
+fn is_token_program(key: &Pubkey) -> bool {
+    *key == TOKEN_PROGRAM_ID || *key == TOKEN_2022_PROGRAM_ID
+}
+
+/// Mint supply of a share mint (bytes 36..44) under either token program,
+/// after checking the owner program and length. Callers pin the mint's address.
 pub fn mint_supply(info: &AccountInfo) -> Result<u64> {
-    ensure(*info.owner == TOKEN_PROGRAM_ID, BollardError::WrongMint)?;
+    ensure(is_token_program(info.owner), BollardError::WrongMint)?;
     let data = info.try_borrow_data()?;
-    ensure(data.len() == MINT_LEN as usize, BollardError::WrongMint)?;
+    ensure(data.len() >= MINT_LEN as usize, BollardError::WrongMint)?;
     Ok(u64::from_le_bytes(data[36..44].try_into().unwrap()))
 }
 
-/// Balance of a pool-owned token account (bytes 64..72) under either token
-/// program. Callers pin the account's address (the pool's cash vault PDA).
-pub fn token_amount(info: &AccountInfo) -> Result<u64> {
-    ensure(
-        *info.owner == TOKEN_PROGRAM_ID || *info.owner == TOKEN_2022_PROGRAM_ID,
-        BollardError::WrongMint,
-    )?;
+/// Fails with `ShareAccountFrozen` when a token account (either program) is frozen
+/// (state byte 108 = 2), so a gated Fender holder gets a clear error before the
+/// token program's own `AccountFrozen`.
+pub fn ensure_thawed(info: &AccountInfo) -> Result<()> {
     let data = info.try_borrow_data()?;
-    ensure(
-        data.len() >= TOKEN_ACCOUNT_LEN as usize,
-        BollardError::WrongMint,
-    )?;
-    Ok(u64::from_le_bytes(data[64..72].try_into().unwrap()))
+    ensure(data.get(108) != Some(&2), BollardError::ShareAccountFrozen)
 }
 
 /// Reject Token-2022 mints whose extensions break vault accounting or block the
@@ -175,21 +179,57 @@ pub fn create_vault<'info>(
     ))
 }
 
-/// Create a classic SPL share mint at a PDA: mint authority = pool, no freeze authority.
+/// Create a share mint at a PDA with mint authority = pool and 6 decimals.
+/// Classic SPL Token: no freeze authority. Token-2022 (a gated Fender): the
+/// DefaultAccountState extension set to Frozen and freeze authority = pool,
+/// which `gate_fender` hands to Token ACL.
 pub fn create_share_mint<'info>(
     payer: &AccountInfo<'info>,
     mint: &AccountInfo<'info>,
     pool: &Pubkey,
-    decimals: u8,
+    program: &Pubkey,
     seeds: &[&[u8]],
 ) -> Result<()> {
-    create_pda_account(payer, mint, MINT_LEN, &TOKEN_PROGRAM_ID, seeds)?;
+    let gated = *program == TOKEN_2022_PROGRAM_ID;
+    let space = if gated { GATED_MINT_LEN } else { MINT_LEN };
+    create_pda_account(payer, mint, space, program, seeds)?;
+    if gated {
+        // DefaultAccountStateExtension (28) / Initialize (0) / Frozen (2).
+        invoke(
+            &Instruction {
+                program_id: *program,
+                accounts: vec![AccountMeta::new(*mint.key, false)],
+                data: vec![28, 0, 2],
+            },
+            &[mint.clone()],
+        )?;
+    }
     token_interface::initialize_mint2(
-        CpiContext::new(TOKEN_PROGRAM_ID, InitializeMint2 { mint: mint.clone() }),
-        decimals,
+        CpiContext::new(*program, InitializeMint2 { mint: mint.clone() }),
+        6,
         pool,
-        None,
+        if gated { Some(pool) } else { None },
     )
+}
+
+/// Thaw a token account of a mint whose freeze authority is still the pool
+/// (the gated Fender escrow, right after it is created).
+pub fn thaw_by_pool<'info>(
+    program: &Pubkey,
+    account: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    pool: &AccountInfo<'info>,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    token_interface::thaw_account(CpiContext::new_with_signer(
+        *program,
+        ThawAccount {
+            account: account.clone(),
+            mint: mint.clone(),
+            authority: pool.clone(),
+        },
+        &[seeds],
+    ))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -272,6 +312,7 @@ pub fn transfer_from_pool<'info>(
 /// Mint share tokens, signed by the pool (mint authority).
 pub fn mint_shares<'info>(
     pool: &Account<'info, Pool>,
+    program: &Pubkey,
     mint: &AccountInfo<'info>,
     to: &AccountInfo<'info>,
     amount: u64,
@@ -280,7 +321,7 @@ pub fn mint_shares<'info>(
     let seeds: &[&[u8]] = &[POOL_SEED, pool.stable_mint.as_ref(), &bump];
     token_interface::mint_to(
         CpiContext::new_with_signer(
-            TOKEN_PROGRAM_ID,
+            *program,
             MintTo {
                 mint: mint.clone(),
                 to: to.clone(),
@@ -294,6 +335,7 @@ pub fn mint_shares<'info>(
 
 /// Burn share tokens held by a user, signed by the user.
 pub fn burn_from_user<'info>(
+    program: &Pubkey,
     mint: &AccountInfo<'info>,
     from: &AccountInfo<'info>,
     authority: &AccountInfo<'info>,
@@ -301,7 +343,7 @@ pub fn burn_from_user<'info>(
 ) -> Result<()> {
     token_interface::burn(
         CpiContext::new(
-            TOKEN_PROGRAM_ID,
+            *program,
             Burn {
                 mint: mint.clone(),
                 from: from.clone(),
@@ -312,7 +354,7 @@ pub fn burn_from_user<'info>(
     )
 }
 
-/// Burn share tokens held in a pool escrow, signed by the pool.
+/// Burn Senior shares (classic SPL Token) held in the pool's escrow, signed by the pool.
 pub fn burn_from_pool<'info>(
     pool: &Account<'info, Pool>,
     mint: &AccountInfo<'info>,

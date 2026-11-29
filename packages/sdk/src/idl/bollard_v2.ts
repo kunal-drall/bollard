@@ -426,7 +426,12 @@ export type BollardV2 = {
           "name": "stableTokenProgram"
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "minPayout",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "closeLine",
@@ -605,7 +610,9 @@ export type BollardV2 = {
         {
           "name": "lenderShares",
           "docs": [
-            "(ATA program `CreateIdempotent`). Untouched by a Fender deposit inside a lockup."
+            "`share_token_program`, created if needed (ATA program `CreateIdempotent`).",
+            "Untouched by a Fender deposit inside a lockup. A gated Fender account must",
+            "already be thawed through Token ACL (`ShareAccountFrozen`)."
           ],
           "writable": true
         },
@@ -649,11 +656,21 @@ export type BollardV2 = {
           }
         },
         {
+          "name": "attestation",
+          "docs": [
+            "`[\"attestation\", pool.credential, schema, lender]` under SAS), checked in",
+            "the handler. Needed only when the pool sets a schema for the tranche."
+          ],
+          "optional": true
+        },
+        {
           "name": "stableTokenProgram"
         },
         {
-          "name": "tokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "shareTokenProgram",
+          "docs": [
+            "SPL Token for Senior; `pool.fender_token_program` for Fender."
+          ]
         },
         {
           "name": "associatedTokenProgram",
@@ -671,6 +688,10 @@ export type BollardV2 = {
         },
         {
           "name": "amount",
+          "type": "u64"
+        },
+        {
+          "name": "minShares",
           "type": "u64"
         }
       ]
@@ -753,14 +774,85 @@ export type BollardV2 = {
         },
         {
           "name": "target",
-          "writable": true,
-          "relations": [
-            "change"
-          ]
+          "docs": [
+            "0-10; the Pool itself for the Pool kinds 11-16. Checked in the handler."
+          ],
+          "writable": true
         },
         {
           "name": "change",
           "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "gateFender",
+      "discriminator": [
+        168,
+        43,
+        168,
+        71,
+        27,
+        46,
+        119,
+        130
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "docs": [
+            "Risk Council: pays for the Token ACL config and the gate's extra metas."
+          ],
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "pool"
+        },
+        {
+          "name": "fenderMint",
+          "writable": true,
+          "relations": [
+            "pool"
+          ]
+        },
+        {
+          "name": "mintConfig",
+          "docs": [
+            "and the gate verify the address."
+          ],
+          "writable": true
+        },
+        {
+          "name": "extraMetas",
+          "docs": [
+            "fender_mint]`; the gate verifies the address."
+          ],
+          "writable": true
+        },
+        {
+          "name": "tokenAclProgram",
+          "address": "TACLkU6CiCdkQN2MjoyDkVg2yAH9zkxiHDsiztQ52TP"
+        },
+        {
+          "name": "gateProgram",
+          "address": "GATEzzqxhJnsWF6vHRsgtixxSB8PaQdcqGEVTEHWiULz"
+        },
+        {
+          "name": "tokenProgram",
+          "address": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"
+        },
+        {
+          "name": "instructions",
+          "address": "Sysvar1nstructions1111111111111111111111111"
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": []
@@ -779,9 +871,18 @@ export type BollardV2 = {
       ],
       "accounts": [
         {
-          "name": "authority",
+          "name": "deployer",
+          "docs": [
+            "The program's upgrade authority (read from ProgramData); pays all rent."
+          ],
           "writable": true,
           "signer": true
+        },
+        {
+          "name": "programData",
+          "docs": [
+            "authority checked in the handler)."
+          ]
         },
         {
           "name": "stableMint",
@@ -950,9 +1051,15 @@ export type BollardV2 = {
         {
           "name": "tokenProgram",
           "docs": [
-            "Classic SPL Token, for the share mints and escrows."
+            "Classic SPL Token, for the Senior mint and escrow."
           ],
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "fenderTokenProgram",
+          "docs": [
+            "Token program for the Fender mint and escrow: SPL Token, or Token-2022 when gated."
+          ]
         },
         {
           "name": "systemProgram",
@@ -969,6 +1076,33 @@ export type BollardV2 = {
           }
         }
       ]
+    },
+    {
+      "name": "markRecovery",
+      "discriminator": [
+        73,
+        145,
+        154,
+        145,
+        177,
+        12,
+        45,
+        248
+      ],
+      "accounts": [
+        {
+          "name": "pool",
+          "writable": true,
+          "relations": [
+            "asset"
+          ]
+        },
+        {
+          "name": "asset",
+          "writable": true
+        }
+      ],
+      "args": []
     },
     {
       "name": "openLine",
@@ -1218,9 +1352,6 @@ export type BollardV2 = {
           "writable": true
         },
         {
-          "name": "cashVault"
-        },
-        {
           "name": "seniorMint",
           "writable": true
         },
@@ -1294,7 +1425,8 @@ export type BollardV2 = {
         {
           "name": "target",
           "docs": [
-            "deserialized and checked in the handler."
+            "deserialized and checked in the handler; for the Pool kinds (11-16), the",
+            "new key itself (any address; the system program id = none)."
           ]
         },
         {
@@ -1483,8 +1615,10 @@ export type BollardV2 = {
           "name": "stableTokenProgram"
         },
         {
-          "name": "tokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "name": "fenderTokenProgram",
+          "docs": [
+            "The Fender mint's token program (`pool.fender_token_program`)."
+          ]
         }
       ],
       "args": [
@@ -1494,6 +1628,10 @@ export type BollardV2 = {
         },
         {
           "name": "shares",
+          "type": "u64"
+        },
+        {
+          "name": "minPayout",
           "type": "u64"
         }
       ]
@@ -2103,11 +2241,16 @@ export type BollardV2 = {
         },
         {
           "name": "ownerShares",
+          "docs": [
+            "program), created if needed. A gated Fender account must be thawed first."
+          ],
           "writable": true
         },
         {
           "name": "tokenProgram",
-          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+          "docs": [
+            "The Fender mint's token program (`pool.fender_token_program`)."
+          ]
         },
         {
           "name": "associatedTokenProgram",
@@ -2147,9 +2290,6 @@ export type BollardV2 = {
             "line",
             "asset"
           ]
-        },
-        {
-          "name": "cashVault"
         },
         {
           "name": "line",
@@ -2528,6 +2668,19 @@ export type BollardV2 = {
       ]
     },
     {
+      "name": "fenderGated",
+      "discriminator": [
+        16,
+        187,
+        22,
+        104,
+        131,
+        205,
+        166,
+        69
+      ]
+    },
+    {
       "name": "fenderUnlocked",
       "discriminator": [
         85,
@@ -2642,6 +2795,19 @@ export type BollardV2 = {
         198,
         254,
         229
+      ]
+    },
+    {
+      "name": "recoveryMarked",
+      "discriminator": [
+        198,
+        50,
+        240,
+        175,
+        40,
+        151,
+        226,
+        70
       ]
     },
     {
@@ -2978,6 +3144,36 @@ export type BollardV2 = {
       "code": 6050,
       "name": "wrongChangeTarget",
       "msg": "Change target does not match the change kind"
+    },
+    {
+      "code": 6051,
+      "name": "changeStale",
+      "msg": "The target changed since this change was queued"
+    },
+    {
+      "code": 6052,
+      "name": "slippageExceeded",
+      "msg": "Result is below the caller's minimum (slippage)"
+    },
+    {
+      "code": 6053,
+      "name": "invalidCredential",
+      "msg": "Missing or invalid Solana Attestation Service credential"
+    },
+    {
+      "code": 6054,
+      "name": "credentialExpired",
+      "msg": "Credential attestation has expired"
+    },
+    {
+      "code": 6055,
+      "name": "shareAccountFrozen",
+      "msg": "Share token account is frozen: thaw it through Token ACL first"
+    },
+    {
+      "code": 6056,
+      "name": "parNotAllowed",
+      "msg": "Par pricing for this mint needs an executed AllowPar change"
     }
   ],
   "types": [
@@ -3065,8 +3261,9 @@ export type BollardV2 = {
     {
       "name": "changeKind",
       "docs": [
-        "Every loosening (and every covenant edit) waits on the pool's timelock.",
-        "Kinds 0-6 target a Line; kinds 7-9 target a CollateralAsset."
+        "Every loosening (and every covenant edit, asset listing and role change)",
+        "waits on the pool's timelock. Kinds 0-6 target a Line, 7-10 a",
+        "CollateralAsset, and 11-16 the Pool itself (the new key is the change's target)."
       ],
       "type": {
         "kind": "enum",
@@ -3100,6 +3297,27 @@ export type BollardV2 = {
           },
           {
             "name": "enableAsset"
+          },
+          {
+            "name": "allowPar"
+          },
+          {
+            "name": "transferAuthority"
+          },
+          {
+            "name": "setGuardian"
+          },
+          {
+            "name": "setHarbormaster"
+          },
+          {
+            "name": "setCredential"
+          },
+          {
+            "name": "setLenderSchema"
+          },
+          {
+            "name": "setProfessionalSchema"
           }
         ]
       }
@@ -3214,9 +3432,26 @@ export type BollardV2 = {
           {
             "name": "recoveryValue",
             "docs": [
-              "Haircut value those tokens were booked at (part of `pool.recovery_value`)."
+              "Haircut value those tokens were booked at (part of `pool.recovery_value`),",
+              "marked down (never up) by `mark_recovery` and `record_recovery`."
             ],
             "type": "u64"
+          },
+          {
+            "name": "recoveryHaircutBps",
+            "docs": [
+              "Haircut in force when the tokens now held were seized (the lowest one if",
+              "several seizures are pooled). Marks and sale floors use it, not the",
+              "asset's current haircut, so a later tightening cannot cheapen a sale."
+            ],
+            "type": "u16"
+          },
+          {
+            "name": "parAllowed",
+            "docs": [
+              "Par pricing approved for a non-stable mint (`AllowPar`)."
+            ],
+            "type": "bool"
           },
           {
             "name": "bump",
@@ -3544,6 +3779,29 @@ export type BollardV2 = {
       }
     },
     {
+      "name": "fenderGated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "lists",
+            "docs": [
+              "Number of gate lists the Fender thaw now checks."
+            ],
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "fenderLock",
       "docs": [
         "A lender's Fender shares inside their lockup, PDA `[\"fender_lock\", pool, owner]`."
@@ -3623,6 +3881,13 @@ export type BollardV2 = {
         "kind": "struct",
         "fields": [
           {
+            "name": "authority",
+            "docs": [
+              "Risk Council: a keypair or a Squads v4 vault. It must hold SOL to pay rent."
+            ],
+            "type": "pubkey"
+          },
+          {
             "name": "guardian",
             "type": "pubkey"
           },
@@ -3696,6 +3961,30 @@ export type BollardV2 = {
           {
             "name": "windowLength",
             "type": "i64"
+          },
+          {
+            "name": "credential",
+            "docs": [
+              "SAS credential and the schemas Senior and Fender depositors must hold",
+              "(all zero = no credential gating)."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "lenderSchema",
+            "type": "pubkey"
+          },
+          {
+            "name": "professionalSchema",
+            "type": "pubkey"
+          },
+          {
+            "name": "fenderGated",
+            "docs": [
+              "Fender as an allowlisted token: Token-2022 mint with DefaultAccountState =",
+              "Frozen, gated through Token ACL (`gate_fender`). False = classic SPL Fender."
+            ],
+            "type": "bool"
           }
         ]
       }
@@ -4208,7 +4497,8 @@ export type BollardV2 = {
           {
             "name": "target",
             "docs": [
-              "The Line (kinds 0-6) or CollateralAsset (kinds 7-9) the change applies to."
+              "The Line (kinds 0-6) or CollateralAsset (kinds 7-10) the change applies",
+              "to, or the new key for the Pool kinds (11-16)."
             ],
             "type": "pubkey"
           },
@@ -4223,6 +4513,21 @@ export type BollardV2 = {
           {
             "name": "value",
             "type": "u64"
+          },
+          {
+            "name": "from",
+            "docs": [
+              "The target field's value when queued (numeric kinds). `execute_change`",
+              "fails with `ChangeStale` if it has moved since."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "fromKey",
+            "docs": [
+              "The same for the Pool kinds: the key being replaced."
+            ],
+            "type": "pubkey"
           },
           {
             "name": "proposer",
@@ -4312,6 +4617,41 @@ export type BollardV2 = {
               "Fender shares still inside their lockup."
             ],
             "type": "pubkey"
+          },
+          {
+            "name": "fenderTokenProgram",
+            "docs": [
+              "Token program of the Fender mint: classic SPL Token, or Token-2022 for a",
+              "gated pool (DefaultAccountState = Frozen, freeze authority held by Token ACL).",
+              "Senior is always classic SPL Token."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "credential",
+            "docs": [
+              "Solana Attestation Service credential (issuer) whose attestations gate",
+              "deposits, and the schemas required for Senior (lender) and Fender",
+              "(professional investor) deposits. A zero schema disables that check."
+            ],
+            "type": "pubkey"
+          },
+          {
+            "name": "lenderSchema",
+            "type": "pubkey"
+          },
+          {
+            "name": "professionalSchema",
+            "type": "pubkey"
+          },
+          {
+            "name": "cash",
+            "docs": [
+              "Stable held in the cash vault as booked by the program. Every value and",
+              "liquidity formula reads this, never the vault balance, so tokens sent to",
+              "the vault directly (donations) change nothing."
+            ],
+            "type": "u64"
           },
           {
             "name": "seniorClaim",
@@ -4537,6 +4877,13 @@ export type BollardV2 = {
           {
             "name": "stableTokenProgram",
             "type": "pubkey"
+          },
+          {
+            "name": "fenderTokenProgram",
+            "docs": [
+              "SPL Token, or Token-2022 for a gated (allowlisted) Fender."
+            ],
+            "type": "pubkey"
           }
         ]
       }
@@ -4567,6 +4914,33 @@ export type BollardV2 = {
           {
             "name": "vaultBump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "recoveryMarked",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "asset",
+            "type": "pubkey"
+          },
+          {
+            "name": "recoveryValue",
+            "docs": [
+              "The asset's booked recovery value after the mark-down."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "poolRecoveryValue",
+            "type": "u64"
           }
         ]
       }
@@ -4856,6 +5230,15 @@ export type BollardV2 = {
       "name": "lineSeed",
       "type": "bytes",
       "value": "[108, 105, 110, 101]"
+    },
+    {
+      "name": "maxHaircutBps",
+      "docs": [
+        "Highest haircut any asset can carry (registration or tightening), so no",
+        "asset can be marked to zero: seizure books and recovery floors stay positive."
+      ],
+      "type": "u16",
+      "value": "9000"
     },
     {
       "name": "maxPositions",

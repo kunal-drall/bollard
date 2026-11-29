@@ -2,8 +2,9 @@ use crate::constants::*;
 use crate::error::{ensure, BollardError};
 use crate::events::RecoveryRecorded;
 use crate::guard::forbid_durable_nonce;
+use crate::instructions::{mark_down, recovery_price};
 use crate::math;
-use crate::oracle::{asset_value, price_for};
+use crate::oracle::value_at;
 use crate::state::*;
 use crate::token::{transfer_from_pool, transfer_from_user};
 use anchor_lang::prelude::*;
@@ -46,11 +47,16 @@ pub struct RecordRecovery<'info> {
 /// move into the cash vault, the tokens leave the recovery vault, and the
 /// booked recovery value for them (pro rata) is released. Pool value moves by
 /// `proceeds - released`, so a sale below the booked value is a loss through
-/// the waterfall and one above it a gain. Proceeds must be at least the
-/// tokens' haircut value at the current price (`ProceedsBelowFloor`).
+/// the waterfall and one above it a gain.
+///
+/// The asset is first marked down to its value at the current price (as
+/// `mark_recovery` does). Proceeds must then be at least
+/// `max(released, value of the sold tokens at the current price and the haircut
+/// in force at seizure)` (`ProceedsBelowFloor`), so neither a later tightening
+/// nor a disabled asset can let the council sell for less.
 ///
 /// Remaining accounts: the asset's Pyth `PriceUpdateV2` when the asset is
-/// enabled and oracle-priced.
+/// oracle-priced (enabled or not).
 pub fn handle_record_recovery(
     ctx: Context<RecordRecovery>,
     amount: u64,
@@ -59,34 +65,37 @@ pub fn handle_record_recovery(
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     ensure(amount > 0, BollardError::ZeroAmount)?;
     let now = now()?;
-    let a = &ctx.accounts;
-    let asset = &a.asset;
+    let key = ctx.accounts.asset.key();
     ensure(
-        amount <= asset.recovery_amount,
+        amount <= ctx.accounts.asset.recovery_amount,
         BollardError::InsufficientRecovery,
     )?;
-    let price_info = if asset.needs_price() {
-        Some(
-            ctx.remaining_accounts
-                .first()
-                .ok_or(BollardError::ValuationIncomplete)?,
-        )
-    } else {
-        None
-    };
-    let price = price_for(asset, amount, price_info, &a.pool, now)?;
-    let floor = asset_value(asset, amount, price, a.pool.stable_decimals)?;
-    ensure(proceeds >= floor, BollardError::ProceedsBelowFloor)?;
+    let price = recovery_price(
+        &ctx.accounts.pool,
+        &ctx.accounts.asset,
+        ctx.remaining_accounts,
+        now,
+    )?;
+    let pool = &mut ctx.accounts.pool;
+    let asset = &mut ctx.accounts.asset;
+    pool.accrue(now)?;
+    mark_down(pool, asset, key, price)?;
     let released = if amount == asset.recovery_amount {
         asset.recovery_value
     } else {
         math::mul_div(asset.recovery_value, amount, asset.recovery_amount)?
     };
-
-    let pool = &mut ctx.accounts.pool;
-    pool.accrue(now)?;
+    let floor = value_at(
+        asset,
+        amount,
+        price,
+        pool.stable_decimals,
+        asset.recovery_haircut_bps,
+    )?
+    .max(released);
+    ensure(proceeds >= floor, BollardError::ProceedsBelowFloor)?;
     pool.recovery_value = pool.recovery_value.saturating_sub(released);
-    let asset = &mut ctx.accounts.asset;
+    pool.add_cash(proceeds)?;
     asset.recovery_amount -= amount;
     asset.recovery_value -= released;
 

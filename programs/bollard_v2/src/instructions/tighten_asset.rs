@@ -29,9 +29,11 @@ pub fn emit_asset(asset: &CollateralAsset, key: Pubkey) {
     });
 }
 
-/// Immediate, tighten-only asset changes: action 0 raises the haircut to `value`,
-/// 1 lowers the max share to `value`, 2 disables the asset (`value` ignored).
-/// Loosening goes through `queue_change` (LowerHaircut, RaiseMaxShare, EnableAsset).
+/// Immediate, tighten-only asset changes: action 0 raises the haircut to `value`
+/// (at most `MAX_HAIRCUT_BPS`), 1 lowers the max share to `value`, 2 disables the
+/// asset (`value` ignored; no new posts, existing positions keep their value).
+/// None of them can mark an asset to zero. Loosening goes through `queue_change`
+/// (LowerHaircut, RaiseMaxShare, EnableAsset).
 pub fn handle_tighten_asset(ctx: Context<TightenAsset>, action: u8, value: u16) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     let signer = ctx.accounts.signer.key();
@@ -45,7 +47,7 @@ pub fn handle_tighten_asset(ctx: Context<TightenAsset>, action: u8, value: u16) 
     match action {
         ASSET_RAISE_HAIRCUT => {
             ensure(value > asset.haircut_bps, BollardError::CannotLoosen)?;
-            ensure(value <= 10_000, BollardError::InvalidParams)?;
+            ensure(value <= MAX_HAIRCUT_BPS, BollardError::InvalidParams)?;
             asset.haircut_bps = value;
         }
         ASSET_LOWER_MAX_SHARE => {

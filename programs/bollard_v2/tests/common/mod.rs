@@ -2,6 +2,7 @@
 //! `target/deploy/bollard_v2.so`, so run `anchor build -p bollard_v2` before `cargo test`.
 #![allow(dead_code)]
 
+pub mod ext;
 pub mod sha256;
 
 use anchor_lang::{
@@ -135,6 +136,8 @@ pub struct Env {
     pub svm: LiteSVM,
     /// Fee payer and test-mint authority.
     pub payer: Keypair,
+    /// The program's upgrade authority (the only key allowed to `initialize_pool`).
+    pub deployer: Keypair,
     pub authority: Keypair,
     pub guardian: Keypair,
     pub harbor: Keypair,
@@ -147,6 +150,8 @@ pub struct Env {
     pub fender: Pubkey,
     pub senior_escrow: Pubkey,
     pub fender_escrow: Pubkey,
+    /// Token program of the Fender mint (SPL Token, or Token-2022 when gated).
+    pub fender_program: Pubkey,
     pub params: InitPoolParams,
     /// Pyth price account per collateral mint.
     pub prices: HashMap<Pubkey, Pubkey>,
@@ -188,13 +193,16 @@ impl Env {
         svm.set_sysvar(&clock);
 
         let payer = Keypair::new();
+        let deployer = Keypair::new();
         let authority = Keypair::new();
         let guardian = Keypair::new();
         let harbor = Keypair::new();
-        for k in [&payer, &authority, &guardian, &harbor] {
+        for k in [&payer, &deployer, &authority, &guardian, &harbor] {
             svm.airdrop(&k.pubkey(), 100_000_000_000).unwrap();
         }
+        set_upgrade_authority(&mut svm, Some(deployer.pubkey()));
         let params = InitPoolParams {
+            authority: authority.pubkey(),
             guardian: guardian.pubkey(),
             harbormaster: harbor.pubkey(),
             senior_target_bps: SENIOR_TARGET_BPS,
@@ -210,10 +218,15 @@ impl Env {
             fender_lockup: 0,
             window_period: 0,
             window_length: 0,
+            credential: Pubkey::default(),
+            lender_schema: Pubkey::default(),
+            professional_schema: Pubkey::default(),
+            fender_gated: false,
         };
         let mut env = Env {
             svm,
             payer,
+            deployer,
             authority,
             guardian,
             harbor,
@@ -225,6 +238,7 @@ impl Env {
             fender: Pubkey::default(),
             senior_escrow: Pubkey::default(),
             fender_escrow: Pubkey::default(),
+            fender_program: token::ID,
             params,
             prices: HashMap::new(),
         };
@@ -490,7 +504,7 @@ impl Env {
     pub fn values(&self) -> (u64, u64, u64) {
         let p = self.pool_state();
         let pv = bollard_v2::math::pool_value(&bollard_v2::math::PoolBook {
-            cash: self.balance(&self.cash),
+            cash: p.cash,
             fees_owed: p.fees_owed,
             pending_payouts: p.pending_payouts,
             total_principal_out: p.total_principal_out,
@@ -615,7 +629,7 @@ impl Env {
         for m in mints {
             let asset = self.asset_state(&m);
             out.push(AccountMeta::new_readonly(self.asset_pda(&m), false));
-            if asset.enabled && asset.feed_id != [0; 32] {
+            if asset.feed_id != [0; 32] {
                 out.push(AccountMeta::new_readonly(self.prices[&m], false));
             }
         }
@@ -629,6 +643,18 @@ impl Env {
     // ---------- pool ----------
 
     pub fn init_pool(&mut self, usdc: Pubkey) -> TxResult {
+        let deployer = self.deployer.insecure_clone();
+        self.init_pool_by(&deployer, usdc)
+    }
+
+    /// `initialize_pool` signed (and paid) by `signer`, which must be the upgrade authority.
+    pub fn init_pool_by(&mut self, signer: &Keypair, usdc: Pubkey) -> TxResult {
+        let i = self.init_pool_ix(&signer.pubkey(), usdc, program_data_address());
+        self.exec(vec![i], vec![signer.insecure_clone()])
+    }
+
+    /// `initialize_pool` with an explicit ProgramData account (sets the Env's pool addresses).
+    pub fn init_pool_ix(&mut self, signer: &Pubkey, usdc: Pubkey, program_data: Pubkey) -> Instruction {
         let pool = pda(&[b"pool", usdc.as_ref()]);
         self.pool = pool;
         self.cash = pda(&[b"cash", pool.as_ref()]);
@@ -637,9 +663,15 @@ impl Env {
         self.senior_escrow = pda(&[b"senior_escrow", pool.as_ref()]);
         self.fender_escrow = pda(&[b"fender_escrow", pool.as_ref()]);
         let program = self.owner_of(&usdc);
-        let i = bix(
+        self.fender_program = if self.params.fender_gated {
+            token_2022::ID
+        } else {
+            token::ID
+        };
+        bix(
             acc::InitializePool {
-                authority: self.authority.pubkey(),
+                deployer: *signer,
+                program_data,
                 stable_mint: usdc,
                 pool,
                 cash_vault: self.cash,
@@ -650,13 +682,13 @@ impl Env {
                 instructions: IX_SYSVAR,
                 stable_token_program: program,
                 token_program: token::ID,
+                fender_token_program: self.fender_program,
                 system_program: anchor_lang::system_program::ID,
             },
             ix::InitializePool {
                 params: self.params.clone(),
             },
-        );
-        self.exec(vec![i], vec![self.authority.insecure_clone()])
+        )
     }
 
     pub fn add_asset_ix(
@@ -697,10 +729,38 @@ impl Env {
         self.exec(vec![i], vec![self.authority.insecure_clone()])
     }
 
-    /// Register wrapped SOL priced from Pyth SOL/USD at `usd_e8`.
+    /// Queue `kind` on `target`, wait out the timelock and execute it (target for
+    /// the Pool kinds: the new key; executed against the pool).
+    pub fn timelocked(&mut self, target: &Pubkey, kind: ChangeKind, value: u64) -> Pubkey {
+        let council = self.authority.insecure_clone();
+        let (r, change) = self.queue_change(&council, target, kind, value);
+        assert_ok(r);
+        self.warp(LOOSEN_TIMELOCK);
+        let exec_target = if kind as u8 >= ChangeKind::TransferAuthority as u8 {
+            self.pool
+        } else {
+            *target
+        };
+        assert_ok(self.execute_change(&exec_target, &change));
+        change
+    }
+
+    /// Register an asset and list it: new assets start disabled, so this queues
+    /// `AllowPar` (par-priced mints other than the stable) and `EnableAsset` and
+    /// waits out the timelock for each.
+    pub fn list_asset(&mut self, mint: &Pubkey, feed: [u8; 32], haircut: u16, max_share: u16) {
+        assert_ok(self.add_asset(mint, feed, haircut, max_share));
+        let asset = self.asset_pda(mint);
+        if feed == [0; 32] && *mint != self.usdc {
+            self.timelocked(&asset, ChangeKind::AllowPar, 0);
+        }
+        self.timelocked(&asset, ChangeKind::EnableAsset, 0);
+    }
+
+    /// Register and list wrapped SOL priced from Pyth SOL/USD at `usd_e8`.
     pub fn add_sol(&mut self, haircut: u16, max_share: u16, usd_e8: i64) -> Pubkey {
         let sol = self.native_mint();
-        assert_ok(self.add_asset(&sol, SOL_FEED, haircut, max_share));
+        self.list_asset(&sol, SOL_FEED, haircut, max_share);
         self.set_price(&sol, SOL_FEED, usd_e8);
         sol
     }
@@ -732,6 +792,15 @@ impl Env {
         }
     }
 
+    /// Token program of the share mint of `tranche`.
+    pub fn share_program(&self, tranche: u8) -> Pubkey {
+        if tranche == 0 {
+            token::ID
+        } else {
+            self.fender_program
+        }
+    }
+
     pub fn deposit_ix(
         &self,
         lender: &Pubkey,
@@ -739,7 +808,20 @@ impl Env {
         tranche: u8,
         amount: u64,
     ) -> Instruction {
+        self.deposit_ix_with(lender, lender_usdc, tranche, amount, 0, None)
+    }
+
+    pub fn deposit_ix_with(
+        &self,
+        lender: &Pubkey,
+        lender_usdc: &Pubkey,
+        tranche: u8,
+        amount: u64,
+        min_shares: u64,
+        attestation: Option<Pubkey>,
+    ) -> Instruction {
         let share_mint = self.share_mint(tranche);
+        let share_program = self.share_program(tranche);
         bix(
             acc::Deposit {
                 lender: *lender,
@@ -751,16 +833,21 @@ impl Env {
                 lender_shares: get_associated_token_address_with_program_id(
                     lender,
                     &share_mint,
-                    &token::ID,
+                    &share_program,
                 ),
                 fender_escrow: self.fender_escrow,
                 fender_lock: self.lock_pda(lender),
+                attestation,
                 stable_token_program: self.stable_program,
-                token_program: token::ID,
+                share_token_program: share_program,
                 associated_token_program: associated_token::ID,
                 system_program: anchor_lang::system_program::ID,
             },
-            ix::Deposit { tranche, amount },
+            ix::Deposit {
+                tranche,
+                amount,
+                min_shares,
+            },
         )
     }
 
@@ -776,7 +863,11 @@ impl Env {
     }
 
     pub fn shares_ata(&self, owner: &Pubkey, tranche: u8) -> Pubkey {
-        get_associated_token_address_with_program_id(owner, &self.share_mint(tranche), &token::ID)
+        get_associated_token_address_with_program_id(
+            owner,
+            &self.share_mint(tranche),
+            &self.share_program(tranche),
+        )
     }
 
     pub fn shares_of(&self, owner: &Pubkey, tranche: u8) -> u64 {
@@ -800,6 +891,17 @@ impl Env {
         tranche: u8,
         shares: u64,
     ) -> TxResult {
+        self.redeem_with(lender, lender_usdc, tranche, shares, 0)
+    }
+
+    pub fn redeem_with(
+        &mut self,
+        lender: &Keypair,
+        lender_usdc: &Pubkey,
+        tranche: u8,
+        shares: u64,
+        min_payout: u64,
+    ) -> TxResult {
         let i = bix(
             acc::Redeem {
                 lender: lender.pubkey(),
@@ -811,9 +913,13 @@ impl Env {
                 lender_shares: self.shares_ata(&lender.pubkey(), tranche),
                 lender_stable: *lender_usdc,
                 stable_token_program: self.stable_program,
-                token_program: token::ID,
+                fender_token_program: self.fender_program,
             },
-            ix::Redeem { tranche, shares },
+            ix::Redeem {
+                tranche,
+                shares,
+                min_payout,
+            },
         );
         self.exec(vec![i], vec![lender.insecure_clone()])
     }
@@ -827,7 +933,7 @@ impl Env {
                 fender_escrow: self.fender_escrow,
                 fender_lock: self.lock_pda(&owner.pubkey()),
                 owner_shares: self.shares_ata(&owner.pubkey(), 1),
-                token_program: token::ID,
+                token_program: self.fender_program,
                 associated_token_program: associated_token::ID,
                 system_program: anchor_lang::system_program::ID,
             },
@@ -875,7 +981,6 @@ impl Env {
             acc::ProcessEpoch {
                 payer: self.payer.pubkey(),
                 pool: self.pool,
-                cash_vault: self.cash,
                 senior_mint: self.senior,
                 senior_escrow: self.senior_escrow,
                 epoch: self.epoch_pda(id),
@@ -918,7 +1023,7 @@ impl Env {
         } else {
             Some(epochs.remove(0))
         };
-        self.claim_redeem_with(owner, owner_usdc, first, epochs)
+        self.claim_redeem_with(owner, owner_usdc, first, epochs, 0)
     }
 
     pub fn claim_redeem_with(
@@ -927,6 +1032,7 @@ impl Env {
         owner_usdc: &Pubkey,
         first: Option<Pubkey>,
         rest: Vec<Pubkey>,
+        min_payout: u64,
     ) -> TxResult {
         let i = bix(
             acc::ClaimRedeem {
@@ -939,7 +1045,7 @@ impl Env {
                 epoch: first,
                 stable_token_program: self.stable_program,
             },
-            ix::ClaimRedeem {},
+            ix::ClaimRedeem { min_payout },
         );
         let rest = rest
             .into_iter()
@@ -1146,7 +1252,6 @@ impl Env {
             acc::WithdrawCollateral {
                 borrower: borrower.pubkey(),
                 pool: self.pool,
-                cash_vault: self.cash,
                 line: *line,
                 asset: self.asset_pda(mint),
                 mint: *mint,
@@ -1339,7 +1444,7 @@ impl Env {
         for p in l.positions.iter().filter(|p| p.amount > 0) {
             let asset = self.asset_state(&p.mint);
             extra.push(AccountMeta::new(self.asset_pda(&p.mint), false));
-            if asset.enabled && asset.feed_id != [0; 32] {
+            if asset.feed_id != [0; 32] {
                 extra.push(AccountMeta::new_readonly(self.prices[&p.mint], false));
             }
             extra.push(AccountMeta::new_readonly(p.mint, false));
@@ -1392,11 +1497,28 @@ impl Env {
             },
             ix::RecordRecovery { amount, proceeds },
         );
-        if asset.enabled && asset.feed_id != [0; 32] {
+        if asset.feed_id != [0; 32] {
             i.accounts
                 .push(AccountMeta::new_readonly(self.prices[mint], false));
         }
         self.exec(vec![i], vec![self.authority.insecure_clone()])
+    }
+
+    /// Permissionless mark-down of `mint`'s seized collateral at the current price.
+    pub fn mark_recovery(&mut self, mint: &Pubkey) -> TxResult {
+        let asset = self.asset_state(mint);
+        let mut i = bix(
+            acc::MarkRecovery {
+                pool: self.pool,
+                asset: self.asset_pda(mint),
+            },
+            ix::MarkRecovery {},
+        );
+        if asset.feed_id != [0; 32] {
+            i.accounts
+                .push(AccountMeta::new_readonly(self.prices[mint], false));
+        }
+        self.exec(vec![i], vec![])
     }
 
     // ---------- governance ----------
@@ -1616,4 +1738,31 @@ pub fn memo_ix(program: &Pubkey, data: &[u8]) -> Instruction {
 /// Simple interest exactly as the program computes it.
 pub fn interest(principal: u64, rate_bps: u16, dt: i64) -> u64 {
     bollard_v2::math::accrued(principal, rate_bps, dt).unwrap()
+}
+
+/// ProgramData address of the Bollard v2 program under the upgradeable loader.
+pub fn program_data_address() -> Pubkey {
+    Pubkey::find_program_address(
+        &[bollard_v2::ID.as_ref()],
+        &bollard_v2::BPF_UPGRADEABLE_LOADER_ID,
+    )
+    .0
+}
+
+/// Set (or clear) the upgrade authority in the ProgramData account LiteSVM
+/// created for the program: bincode `ProgramData { slot, Option<Pubkey> }`.
+pub fn set_upgrade_authority(svm: &mut LiteSVM, authority: Option<Pubkey>) {
+    let addr = program_data_address();
+    let mut a = svm.get_account(&addr).expect("program data");
+    match authority {
+        Some(k) => {
+            a.data[12] = 1;
+            a.data[13..45].copy_from_slice(k.as_ref());
+        }
+        None => {
+            a.data[12] = 0;
+            a.data[13..45].fill(0);
+        }
+    }
+    svm.set_account(addr, a).unwrap();
 }

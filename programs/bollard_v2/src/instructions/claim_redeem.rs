@@ -61,13 +61,14 @@ fn settle(req: &mut RedeemRequest, e: &Epoch, pool: &Pubkey) -> Result<u64> {
 }
 
 /// Settle the request against processed epochs and pay what was filled.
+/// `min_payout`: the least stable the owner accepts (`SlippageExceeded`).
 ///
 /// Epochs: `epoch` (optional) is `["epoch", pool, request.epoch]`; remaining
 /// accounts continue with `request.epoch + 1, + 2, ...` in order, as many as
 /// have been processed (a long backlog can be settled over several calls).
 /// Each epoch fills `shares * filled / requested` of the request (floored) and
 /// the rest rolls into the next epoch. When nothing is left the request account is closed.
-pub fn handle_claim_redeem(ctx: Context<ClaimRedeem>) -> Result<()> {
+pub fn handle_claim_redeem(ctx: Context<ClaimRedeem>, min_payout: u64) -> Result<()> {
     let epoch_id = ctx.accounts.pool.epoch_id;
     let pool_key = ctx.accounts.pool.key();
     let first = ctx.accounts.epoch.as_ref().map(|e| (***e).clone());
@@ -98,6 +99,7 @@ pub fn handle_claim_redeem(ctx: Context<ClaimRedeem>) -> Result<()> {
         settled || amount > 0 || req.shares == 0,
         BollardError::NothingToClaim,
     )?;
+    ensure(amount >= min_payout, BollardError::SlippageExceeded)?;
     req.claimable = 0;
     let done = req.shares == 0;
     let pool = &mut ctx.accounts.pool;
@@ -105,6 +107,7 @@ pub fn handle_claim_redeem(ctx: Context<ClaimRedeem>) -> Result<()> {
         .pending_payouts
         .checked_sub(amount)
         .ok_or(BollardError::MathOverflow)?;
+    pool.sub_cash(amount)?;
 
     let a = &ctx.accounts;
     transfer_from_pool(

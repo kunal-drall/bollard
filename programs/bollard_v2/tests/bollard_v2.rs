@@ -11,7 +11,7 @@ use anchor_spl::token_2022;
 use anchor_spl::token_2022::spl_token_2022::extension::ExtensionType;
 use bollard_v2::{
     error::BollardError as E, ApplicationStatus, ChangeKind, FreezeReason, LineState,
-    MEMO_PROGRAM_ID, MEMO_V1_PROGRAM_ID, PYTH_RECEIVER_ID,
+    MAX_HAIRCUT_BPS, MEMO_PROGRAM_ID, MEMO_V1_PROGRAM_ID, PYTH_RECEIVER_ID,
 };
 use common::sha256::{hex, sha256};
 use common::*;
@@ -888,6 +888,19 @@ fn compute_units_fit_default_budget() {
         "add_collateral_asset (SOL)",
         assert_ok(env.add_asset(&sol, SOL_FEED, 2_000, 10_000)).compute_units_consumed,
     ));
+    let sol_asset = env.asset_pda(&sol);
+    let (r, enable) = env.queue_change(
+        &env.authority.insecure_clone(),
+        &sol_asset,
+        ChangeKind::EnableAsset,
+        0,
+    );
+    cu.push(("queue_change (EnableAsset)", assert_ok(r).compute_units_consumed));
+    env.warp(LOOSEN_TIMELOCK);
+    cu.push((
+        "execute_change (EnableAsset)",
+        assert_ok(env.execute_change(&sol_asset, &enable)).compute_units_consumed,
+    ));
     env.set_price(&sol, SOL_FEED, SOL_150);
     let (lender, l_usdc) = env.user(10_000 * USDC);
     cu.push((
@@ -1440,8 +1453,13 @@ fn haircut_tighten_immediate_loosen_timelocked() {
         env.tighten_asset(&hm, &sol, RAISE_HAIRCUT, 3_000),
         E::CannotLoosen,
     );
+    // No haircut above MAX_HAIRCUT_BPS (90%): no asset can be marked to zero.
     assert_err(
-        env.tighten_asset(&hm, &sol, RAISE_HAIRCUT, 10_001),
+        env.tighten_asset(&hm, &sol, RAISE_HAIRCUT, 10_000),
+        E::InvalidParams,
+    );
+    assert_err(
+        env.tighten_asset(&hm, &sol, RAISE_HAIRCUT, MAX_HAIRCUT_BPS + 1),
         E::InvalidParams,
     );
     let s = stranger(&mut env);
@@ -1490,7 +1508,7 @@ fn haircut_tighten_immediate_loosen_timelocked() {
     let (r, raise) = env.queue_change(&council, &asset, ChangeKind::RaiseMaxShare, 10_000);
     assert_ok(r);
 
-    // Disable at once (counts zero, cannot be posted), re-enable via the timelock.
+    // Disable at once (cannot be posted), re-enable via the timelock.
     assert_ok(env.tighten_asset(&hm, &sol, DISABLE, 0));
     assert!(!env.asset_state(&sol).enabled);
     assert_err(env.tighten_asset(&hm, &sol, DISABLE, 0), E::InvalidState);
@@ -1499,9 +1517,11 @@ fn haircut_tighten_immediate_loosen_timelocked() {
         env.post_collateral_of(&l.borrower, &b_sol, &l.line, &sol, SOL),
         E::AssetDisabled,
     );
-    // A disabled asset needs no price account and values at zero.
+    // A disabled asset keeps its value (oracle x haircut, here capped at 80% of
+    // 1,200), so disabling cannot push a line into default.
     assert_ok(env.crank(&l.line));
-    assert_eq!(env.line_state(&l.line).collateral_value, 0);
+    assert_eq!(env.line_state(&l.line).collateral_value, 960 * USDC);
+    assert_eq!(env.line_state(&l.line).state, LineState::Active);
     let (r, enable) = env.queue_change(&council, &asset, ChangeKind::EnableAsset, 0);
     assert_ok(r);
     // A queued change can be cancelled by the council.
@@ -1723,11 +1743,11 @@ fn epoch_fill_pro_rata_with_partial_fills_rolling() {
     // Epochs must be passed in order, starting at the request's own epoch.
     let (e0p, e1p) = (env.epoch_pda(0), env.epoch_pda(1));
     assert_err(
-        env.claim_redeem_with(&bob, &b_usdc, Some(e1p), vec![]),
+        env.claim_redeem_with(&bob, &b_usdc, Some(e1p), vec![], 0),
         E::InvalidEpoch,
     );
     assert_err(
-        env.claim_redeem_with(&bob, &b_usdc, None, vec![e1p, e0p]),
+        env.claim_redeem_with(&bob, &b_usdc, None, vec![e1p, e0p], 0),
         E::InvalidEpoch,
     );
     // Bob settles both epochs in one claim and his request closes.
@@ -1992,9 +2012,10 @@ fn par_collateral_in_another_stable_and_position_limit() {
     let mut env = Env::new();
     env.fund(2_000 * USDC, 8_000 * USDC);
     let council = env.authority.insecure_clone();
-    // Test USDG on Token-2022, at par with a 1% haircut.
+    // Test USDG on Token-2022, at par with a 1% haircut (listed through AllowPar
+    // and EnableAsset, both timelocked).
     let usdg = env.create_mint_2022(6, &[]);
-    assert_ok(env.add_asset(&usdg, [0; 32], 100, 10_000));
+    env.list_asset(&usdg, [0; 32], 100, 10_000);
     let l = env.active_line(0, |p| p.limit = 2_000 * USDC);
     let b_usdg = env.ata(&l.borrower.pubkey(), &usdg);
     env.mint_to(&usdg, &b_usdg, 2_000 * USDC);
@@ -2006,7 +2027,7 @@ fn par_collateral_in_another_stable_and_position_limit() {
     let mut mints = vec![];
     for _ in 0..4 {
         let m = env.create_mint(6);
-        assert_ok(env.add_asset(&m, [0; 32], 0, 10_000));
+        env.list_asset(&m, [0; 32], 0, 10_000);
         let a = env.ata(&l.borrower.pubkey(), &m);
         env.mint_to(&m, &a, 10 * USDC);
         mints.push((m, a));
