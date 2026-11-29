@@ -1,6 +1,6 @@
 /**
  * Turn wallet, RPC and program failures into plain language: what happened and
- * what to do about it. Program errors are mapped from the IDL codes (6000-6027).
+ * what to do about it. Program errors are mapped from the IDL codes (6000-6028).
  */
 import { errorName, type BollardErrorName } from "@bollard/sdk";
 
@@ -42,6 +42,7 @@ const PROGRAM_ERRORS: Record<BollardErrorName, { title: string; detail: string }
   ChangeAlreadyExecuted: { title: "Already executed", detail: "This change has already taken effect." },
   InsufficientFees: { title: "More than fees owed", detail: "The amount exceeds the protocol fees the pool holds." },
   InvalidSysvar: { title: "Malformed transaction", detail: "The instructions sysvar could not be read." },
+  ReportMemoMissing: { title: "Report memo missing", detail: "An attestation must carry its report JSON as a Memo in the same transaction, and the memo must hash to the report hash." },
 };
 
 /** Plain-language text for a program error name (used for pre-flight previews). */

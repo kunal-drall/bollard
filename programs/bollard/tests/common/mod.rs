@@ -2,6 +2,8 @@
 //! `target/deploy/bollard.so`, so run `anchor build` before `cargo test`.
 #![allow(dead_code)]
 
+pub mod sha256;
+
 use anchor_lang::{
     prelude::{Clock, Pubkey},
     solana_program::{instruction::Instruction, system_instruction},
@@ -13,7 +15,8 @@ use anchor_spl::{
 };
 use bollard::{
     accounts as acc, error::BollardError, instruction as ix, ChangeKind, InitPoolParams, Line,
-    OpenLineParams, PendingChange, Pool, IX_SYSVAR,
+    OpenLineParams, PendingChange, Pool, IX_SYSVAR, MEMO_PROGRAM_ID, METADATA_SEED,
+    TOKEN_METADATA_ID,
 };
 use litesvm::{
     types::{FailedTransactionMetadata, TransactionMetadata},
@@ -505,7 +508,14 @@ impl Env {
         self.exec(vec![i], vec![borrower.insecure_clone()])
     }
 
-    pub fn attest_ix(&self, signer: &Pubkey, line: &Pubkey, equity: u64) -> Instruction {
+    /// `post_attestation` alone, with an explicit `report_hash`.
+    pub fn attest_ix_with_hash(
+        &self,
+        signer: &Pubkey,
+        line: &Pubkey,
+        equity: u64,
+        report_hash: [u8; 32],
+    ) -> Instruction {
         bix(
             acc::PostAttestation {
                 harbormaster: *signer,
@@ -515,14 +525,31 @@ impl Env {
             },
             ix::PostAttestation {
                 equity,
-                report_hash: [7u8; 32],
+                report_hash,
             },
         )
     }
 
+    /// A small report JSON, like the keeper's, for `line` at the current time.
+    pub fn report_json(&self, line: &Pubkey, equity: u64) -> String {
+        format!(
+            "{{\"v\":1,\"line\":\"{line}\",\"equity\":\"{equity}\",\"ts\":{}}}",
+            self.now()
+        )
+    }
+
+    /// What the keeper sends: Memo(report JSON) then `post_attestation(equity, sha256(JSON))`.
+    pub fn attest_ixs(&self, signer: &Pubkey, line: &Pubkey, equity: u64) -> Vec<Instruction> {
+        let json = self.report_json(line, equity);
+        vec![
+            memo_ix(&MEMO_PROGRAM_ID, json.as_bytes()),
+            self.attest_ix_with_hash(signer, line, equity, sha256::sha256(json.as_bytes())),
+        ]
+    }
+
     pub fn attest(&mut self, line: &Pubkey, equity: u64) -> TxResult {
-        let i = self.attest_ix(&self.harbor.pubkey(), line, equity);
-        self.exec(vec![i], vec![self.harbor.insecure_clone()])
+        let ixs = self.attest_ixs(&self.harbor.pubkey(), line, equity);
+        self.exec(ixs, vec![self.harbor.insecure_clone()])
     }
 
     pub fn draw(
@@ -701,6 +728,101 @@ impl Env {
         self.exec(vec![i], vec![signer.insecure_clone()])
     }
 
+    /// Load Metaplex Token Metadata (dumped from devnet) into the SVM.
+    pub fn load_token_metadata(&mut self) {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/tests/fixtures/mpl_token_metadata.so"
+        );
+        let elf = std::fs::read(path).unwrap_or_else(|e| {
+            panic!(
+                "{path}: {e}. Fetch it with: solana program dump \
+                 metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s {path} --url devnet"
+            )
+        });
+        self.svm.add_program(TOKEN_METADATA_ID, &elf).unwrap();
+    }
+
+    pub fn share_mint(&self, tranche: u8) -> Pubkey {
+        if tranche == 0 {
+            self.senior
+        } else {
+            self.fender
+        }
+    }
+
+    pub fn metadata_pda(mint: &Pubkey) -> Pubkey {
+        Pubkey::find_program_address(
+            &[METADATA_SEED, TOKEN_METADATA_ID.as_ref(), mint.as_ref()],
+            &TOKEN_METADATA_ID,
+        )
+        .0
+    }
+
+    pub fn set_share_metadata_ix(
+        &self,
+        signer: &Pubkey,
+        tranche: u8,
+        mint: &Pubkey,
+        name: &str,
+        symbol: &str,
+        uri: &str,
+    ) -> Instruction {
+        bix(
+            acc::SetShareMetadata {
+                authority: *signer,
+                pool: self.pool,
+                share_mint: *mint,
+                metadata: Self::metadata_pda(mint),
+                instructions: IX_SYSVAR,
+                token_metadata_program: TOKEN_METADATA_ID,
+                system_program: anchor_lang::system_program::ID,
+            },
+            ix::SetShareMetadata {
+                tranche,
+                name: name.to_string(),
+                symbol: symbol.to_string(),
+                uri: uri.to_string(),
+            },
+        )
+    }
+
+    pub fn set_share_metadata(
+        &mut self,
+        signer: &Keypair,
+        tranche: u8,
+        name: &str,
+        symbol: &str,
+        uri: &str,
+    ) -> TxResult {
+        let mint = self.share_mint(tranche);
+        let i = self.set_share_metadata_ix(&signer.pubkey(), tranche, &mint, name, symbol, uri);
+        self.exec(vec![i], vec![signer.insecure_clone()])
+    }
+
+    /// Decode the start of a Metaplex `MetadataV1` account:
+    /// (update_authority, mint, name, symbol, uri), trailing NUL padding trimmed.
+    pub fn token_metadata(&self, mint: &Pubkey) -> (Pubkey, Pubkey, String, String, String) {
+        let a = self
+            .svm
+            .get_account(&Self::metadata_pda(mint))
+            .expect("metadata account exists");
+        assert_eq!(a.owner, TOKEN_METADATA_ID);
+        let d = &a.data;
+        assert_eq!(d[0], 4, "Key::MetadataV1");
+        let update_authority = Pubkey::new_from_array(d[1..33].try_into().unwrap());
+        let mint = Pubkey::new_from_array(d[33..65].try_into().unwrap());
+        let mut at = 65;
+        let mut next = || {
+            let len = u32::from_le_bytes(d[at..at + 4].try_into().unwrap()) as usize;
+            let s = String::from_utf8(d[at + 4..at + 4 + len].to_vec()).unwrap();
+            at += 4 + len;
+            s.trim_end_matches('\0').to_string()
+        };
+        let (name, symbol, uri) = (next(), next(), next());
+        (update_authority, mint, name, symbol, uri)
+    }
+
     // ---------- scenarios ----------
 
     /// Fund the pool: one lender deposits Fender first, then Senior.
@@ -723,6 +845,15 @@ impl Env {
         }
         assert_ok(self.attest(&l.line, 10_000 * USDC));
         l
+    }
+}
+
+/// SPL Memo instruction carrying `data` (no signer accounts).
+pub fn memo_ix(program: &Pubkey, data: &[u8]) -> Instruction {
+    Instruction {
+        program_id: *program,
+        accounts: vec![],
+        data: data.to_vec(),
     }
 }
 

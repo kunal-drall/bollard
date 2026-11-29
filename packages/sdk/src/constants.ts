@@ -5,8 +5,17 @@ import idl from "./idl/bollard.json";
 export const PROGRAM_ID_STR: string = idl.address;
 export const PROGRAM_ID = new PublicKey(idl.address);
 
-/** SPL Memo v2 (carries the Harbormaster report JSON next to `post_attestation`). */
+/**
+ * SPL Memo v2 (carries the Harbormaster report JSON next to `post_attestation`).
+ * Since v1.1 the program requires a top-level Memo in the same transaction whose
+ * bytes hash (sha256) to `report_hash`, or it fails with `ReportMemoMissing`.
+ */
 export const MEMO_PROGRAM_ID = new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr");
+/** Legacy SPL Memo v1. `post_attestation` accepts the report memo on either program. */
+export const MEMO_V1_PROGRAM_ID = new PublicKey("Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo");
+
+/** Metaplex Token Metadata: share-token name, symbol and URI (`set_share_metadata`). */
+export const TOKEN_METADATA_PROGRAM_ID = new PublicKey("metaqbxxUerdq28cj1RbAWkYQm3ybzjb6a8bt518x1s");
 
 /** USDC and both share tokens use 6 decimals. */
 export const USDC_DECIMALS = 6;
@@ -36,9 +45,10 @@ export const SEEDS = {
   line: "line",
   collateral: "collateral",
   change: "change",
+  metadata: "metadata",
 } as const;
 
-/** Program error codes, in IDL order (6000–6027). */
+/** Program error codes, in IDL order (6000–6028). */
 export const ERROR_CODES = {
   Unauthorized: 6000,
   InvalidState: 6001,
@@ -68,6 +78,7 @@ export const ERROR_CODES = {
   ChangeAlreadyExecuted: 6025,
   InsufficientFees: 6026,
   InvalidSysvar: 6027,
+  ReportMemoMissing: 6028,
 } as const;
 export type BollardErrorName = keyof typeof ERROR_CODES;
 

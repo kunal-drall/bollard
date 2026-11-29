@@ -30,7 +30,7 @@ Try it: connect Phantom, Solflare or Backpack on devnet, get test USDC at `/fauc
 ## Architecture
 
 ```
-programs/bollard        Anchor 1.0.2 program: 18 instructions, LiteSVM tests
+programs/bollard        Anchor 1.0.2 program: 19 instructions, LiteSVM tests
 packages/sdk            @bollard/sdk: IDL, PDAs, pool math mirroring the program, devnet config
 packages/scripts        seed (demo pool), Harbormaster tick, read-only checker
 apps/web                Next.js 16: app (app.bollard.credit), landing (/about), docs (/docs), faucet + status APIs

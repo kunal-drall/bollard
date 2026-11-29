@@ -1,7 +1,7 @@
 use crate::constants::*;
 use crate::error::{ensure, BollardError};
 use crate::events::AttestationPosted;
-use crate::guard::forbid_durable_nonce;
+use crate::guard::{forbid_durable_nonce, require_report_memo};
 use crate::state::*;
 use anchor_lang::prelude::*;
 
@@ -18,7 +18,8 @@ pub struct PostAttestation<'info> {
 }
 
 /// `report_hash` is the sha256 of the report JSON the Harbormaster carries in
-/// the same transaction's Memo. The program records it; it does not parse the memo.
+/// the same transaction's Memo. The program checks that such a Memo is present
+/// (`ReportMemoMissing` otherwise) and records the hash; it does not parse the JSON.
 pub fn handle_post_attestation(
     ctx: Context<PostAttestation>,
     equity: u64,
@@ -26,6 +27,7 @@ pub fn handle_post_attestation(
 ) -> Result<()> {
     // A pre-signed attestation could be replayed later as if fresh.
     forbid_durable_nonce(&ctx.accounts.instructions)?;
+    require_report_memo(&ctx.accounts.instructions, &report_hash)?;
     let now = now()?;
     let key = ctx.accounts.line.key();
     let pool = &mut ctx.accounts.pool;

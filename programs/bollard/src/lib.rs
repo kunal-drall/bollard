@@ -98,4 +98,14 @@ pub mod bollard {
     pub fn withdraw_fees(ctx: Context<WithdrawFees>, amount: u64) -> Result<()> {
         handle_withdraw_fees(ctx, amount)
     }
+
+    pub fn set_share_metadata(
+        ctx: Context<SetShareMetadata>,
+        tranche: u8,
+        name: String,
+        symbol: String,
+        uri: String,
+    ) -> Result<()> {
+        handle_set_share_metadata(ctx, tranche, name, symbol, uri)
+    }
 }
