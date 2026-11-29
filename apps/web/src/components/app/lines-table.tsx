@@ -6,7 +6,7 @@ import { StateChip, type LineStateName } from "@/components/ui/state-chip";
 import { appPath } from "@/components/brand/links";
 import type { ChangeView, LineFigures, LineView, PoolBundle } from "@/lib/app/models";
 import { stateDetail } from "@/lib/app/models";
-import { fmtBps, fmtUsdc, fmtUsdcCompact, usdcFloat } from "@/lib/app/format";
+import { fmtBps, fmtRatioBps, fmtUsdc, fmtUsdcCompact, ratioBpsOf, usdcFloat } from "@/lib/app/format";
 import { Countdown, Freshness } from "./timers";
 import { CollateralGauge, LoadBar } from "./viz";
 import { ReportHash } from "./report-hash";
@@ -38,12 +38,13 @@ function PendingCell({ changes }: { changes: ChangeView[] }) {
 }
 
 function UnsecuredCell({ fig, fender }: { fig: LineFigures; fender: bigint }) {
-  const share = fender === ZERO ? null : usdcFloat(fig.unsecured) / usdcFloat(fender);
+  // Rounded up: the draw check is unsecured <= Fender, so an over-cover line never reads 100.00%.
+  const shareBps = ratioBpsOf(fig.unsecured, fender, "up");
   return (
     <span className="flex min-w-0 flex-col gap-1">
       <span className="num text-[0.82rem]">{fmtUsdc(fig.unsecured, 0)}</span>
-      <span className={cx("num text-[0.7rem]", share !== null && share > 1 ? "text-breach" : "text-steel")}>
-        {share === null ? "no Fender" : `${(share * 100).toFixed(1)}% of Fender`}
+      <span className={cx("num text-[0.7rem]", fig.unsecured > fender && fender > ZERO ? "text-breach" : "text-steel")}>
+        {shareBps === null ? "no Fender" : `${fmtRatioBps(shareBps)} of Fender`}
       </span>
     </span>
   );
@@ -112,7 +113,7 @@ export function LinesTable({
                   </td>
                   <td className="w-[11rem] px-3 py-3.5">
                     <span className={cx("num block text-[0.82rem]", r.fig.ratioBps !== null && r.fig.ratioBps < n.minCollateralBps && "text-warn", r.fig.ratioBps !== null && r.fig.ratioBps < n.callCollateralBps && "text-breach")}>
-                      {r.fig.ratioBps === null ? "No debt" : fmtBps(r.fig.ratioBps)}
+                      {r.fig.ratioBps === null ? "No debt" : fmtRatioBps(r.fig.ratioBps)}
                     </span>
                     <span className="mt-1.5 block">
                       <CollateralGauge compact ratioBps={r.fig.ratioBps} minBps={n.minCollateralBps} callBps={n.callCollateralBps} />
@@ -165,7 +166,7 @@ export function LinesTable({
                 </div>
                 <div className="min-w-0">
                   <dt className="label">Collateral ratio</dt>
-                  <dd className="num mt-1 text-[0.82rem]">{r.fig.ratioBps === null ? "No debt" : fmtBps(r.fig.ratioBps)}</dd>
+                  <dd className="num mt-1 text-[0.82rem]">{r.fig.ratioBps === null ? "No debt" : fmtRatioBps(r.fig.ratioBps)}</dd>
                   <dd className="mt-1.5">
                     <CollateralGauge compact ratioBps={r.fig.ratioBps} minBps={n.minCollateralBps} callBps={n.callCollateralBps} />
                   </dd>

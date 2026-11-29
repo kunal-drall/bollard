@@ -13,15 +13,24 @@ function group(n: bigint): string {
   return out;
 }
 
+/**
+ * Drop the minus sign from a formatted number whose digits are all zero, so a
+ * tiny negative amount or a float -0 reads "0.00", never "-0.00".
+ */
+export function unsignZero(s: string): string {
+  return s.startsWith("-") && !/[1-9]/.test(s) ? s.slice(1) : s;
+}
+
 /** USDC base units (6 decimals) as "1,250,000.00". Floors, like the program. */
 export function fmtUsdc(v: bigint | null | undefined, dp: 0 | 2 | 6 = 2): string {
   if (v === null || v === undefined) return "–";
   const neg = v < ZERO;
   const a = neg ? -v : v;
   const whole = group(a / UNIT);
-  if (dp === 0) return `${neg ? "-" : ""}${whole}`;
+  const sign = neg ? "-" : "";
+  if (dp === 0) return unsignZero(`${sign}${whole}`);
   const frac = (a % UNIT).toString().padStart(6, "0").slice(0, dp);
-  return `${neg ? "-" : ""}${whole}.${frac}`;
+  return unsignZero(`${sign}${whole}.${frac}`);
 }
 
 /** Compact USDC: "1.25M", "250K", "980". */
@@ -30,10 +39,10 @@ export function fmtUsdcCompact(v: bigint | null | undefined): string {
   const n = Number(v) / 1e6;
   const a = Math.abs(n);
   const sign = n < 0 ? "-" : "";
-  if (a >= 1e9) return `${sign}${trim((a / 1e9).toFixed(2))}B`;
-  if (a >= 1e6) return `${sign}${trim((a / 1e6).toFixed(2))}M`;
-  if (a >= 1e3) return `${sign}${trim((a / 1e3).toFixed(1))}K`;
-  return `${sign}${trim(a.toFixed(2))}`;
+  if (a >= 1e9) return unsignZero(`${sign}${trim((a / 1e9).toFixed(2))}B`);
+  if (a >= 1e6) return unsignZero(`${sign}${trim((a / 1e6).toFixed(2))}M`);
+  if (a >= 1e3) return unsignZero(`${sign}${trim((a / 1e3).toFixed(1))}K`);
+  return unsignZero(`${sign}${trim(a.toFixed(2))}`);
 }
 
 function trim(s: string): string {
@@ -45,18 +54,47 @@ export function usdcFloat(v: bigint): number {
   return Number(v) / 1e6;
 }
 
-/** Basis points as a percentage: 3500 -> "35.0%". */
+/**
+ * Basis points as a percentage: 3500 -> "35.0%". Rounds to `dp`, so use it for
+ * parameters (rates, marks, factors). A measured ratio that is compared with a
+ * mark goes through `fmtRatioBps`, which never rounds across the mark.
+ */
 export function fmtBps(bps: number | null | undefined, dp = 1): string {
   if (bps === null || bps === undefined) return "–";
-  return `${(bps / 100).toFixed(dp)}%`;
+  return unsignZero(`${(bps / 100).toFixed(dp)}%`);
 }
 
 export function fmtPct(fraction: number, dp = 1): string {
-  return `${(fraction * 100).toFixed(dp)}%`;
+  return unsignZero(`${(fraction * 100).toFixed(dp)}%`);
+}
+
+/**
+ * `x / y` in whole basis points, rounded down (or up), from base units; null
+ * when `y` is 0. Round down for a ratio that must stay at or above a mark
+ * (collateral, Fender share) and up for one that must stay at or below a mark
+ * (unsecured against Fender), so the shown figure never crosses the mark the
+ * program checks.
+ */
+export function ratioBpsOf(x: bigint, y: bigint, round: "down" | "up" = "down"): number | null {
+  if (y <= ZERO) return null;
+  const n = x * BigInt(10_000);
+  return Number(round === "up" ? (n + y - BigInt(1)) / y : n / y);
+}
+
+/**
+ * A ratio in basis points as a percentage with two decimals, truncated rather
+ * than rounded: 3499 -> "34.99%", never "35.0%" while the 35% check fails.
+ * Pass bps that were already rounded in the safe direction (see `ratioBpsOf`).
+ */
+export function fmtRatioBps(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return "–";
+  const b = Math.trunc(bps);
+  const a = Math.abs(b);
+  return `${b < 0 ? "-" : ""}${Math.floor(a / 100)}.${String(a % 100).padStart(2, "0")}%`;
 }
 
 export function fmtNav(n: number): string {
-  return n.toFixed(6);
+  return unsignZero(n.toFixed(6));
 }
 
 /** "3d 4h", "4h 12m", "12m 05s", "45s". */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { fmtBps, fmtNav, fmtUsdc, fmtUsdcCompact, usdcFloat } from "@/lib/app/format";
+import { fmtBps, fmtNav, fmtRatioBps, fmtUsdc, fmtUsdcCompact, ratioBpsOf, usdcFloat } from "@/lib/app/format";
 import type { LineFigures } from "@/lib/app/models";
 import { cx } from "./primitives";
 
@@ -35,7 +35,8 @@ export function CapitalStack({
   const fenderFrac = total === ZERO ? 0 : usdcFloat(fender) / usdcFloat(total);
   const seniorFrac = total === ZERO ? 0 : 1 - fenderFrac;
   const markAt = 1 - minFenderBps / 10_000;
-  const below = total > ZERO && fenderFrac < minFenderBps / 10_000;
+  // Exact, like the program: fender * 10_000 < value * min_fender_bps.
+  const below = total > ZERO && fender * BigInt(10_000) < total * BigInt(minFenderBps);
 
   return (
     <div className="w-full">
@@ -49,7 +50,7 @@ export function CapitalStack({
         <div
           className="relative flex h-11 w-full overflow-hidden border border-seam bg-concrete"
           role="img"
-          aria-label={`Senior ${fmtUsdc(senior, 0)} USDC, Fender ${fmtUsdc(fender, 0)} USDC; Fender is ${(fenderFrac * 100).toFixed(1)}% of pool value against a ${fmtBps(minFenderBps, 0)} minimum`}
+          aria-label={`Senior ${fmtUsdc(senior, 0)} USDC, Fender ${fmtUsdc(fender, 0)} USDC; Fender is ${fmtRatioBps(ratioBpsOf(fender, total))} of pool value against a ${fmtBps(minFenderBps, 0)} minimum`}
         >
           {total === ZERO ? (
             <span className="label m-auto">Empty pool</span>
@@ -108,7 +109,7 @@ export function TrancheLegend({
         </dt>
         <dd className="num text-[1.05rem]">{fmtUsdc(fender, 0)}</dd>
         <dd className="num text-[0.74rem] text-steel">
-          NAV {fmtNav(fenderNav)}, {fmtBps(fenderShareBps)} of pool
+          NAV {fmtNav(fenderNav)}, {fmtRatioBps(fenderShareBps)} of pool
         </dd>
       </div>
     </dl>
@@ -178,7 +179,7 @@ export function CollateralGauge({
       {!compact ? (
         <div className="mb-2 flex items-baseline justify-between gap-3">
           <span className={cx("num text-[1.45rem] font-medium leading-none tracking-[-0.03em]", tone === "breach" ? "text-breach" : tone === "warn" ? "text-warn" : "text-ink")}>
-            {ratioBps === null ? "No debt" : fmtBps(ratioBps)}
+            {ratioBps === null ? "No debt" : fmtRatioBps(ratioBps)}
           </span>
           <span className="label">collateral / debt</span>
         </div>
@@ -186,7 +187,7 @@ export function CollateralGauge({
       <div
         className={cx("relative w-full bg-seam", compact ? "h-1.5" : "h-2.5")}
         role="meter"
-        aria-label={`Collateral ratio ${ratioBps === null ? "no debt" : fmtBps(ratioBps)}; call at ${fmtBps(callBps)}, minimum ${fmtBps(minBps)}`}
+        aria-label={`Collateral ratio ${ratioBps === null ? "no debt" : fmtRatioBps(ratioBps)}; call at ${fmtRatioBps(callBps)}, minimum ${fmtRatioBps(minBps)}`}
         aria-valuemin={0}
         aria-valuemax={max}
         aria-valuenow={shown}

@@ -38,6 +38,9 @@ export function proxy(request: NextRequest) {
   return NextResponse.next();
 }
 
+// Static files skip the proxy entirely, so they are served as-is on every host. That
+// includes /tokens/* (the share-token metadata JSON and images that wallets fetch from
+// bollard.credit), listed by prefix as well as covered by the extension rule.
 export const config = {
-  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|apple-icon|opengraph-image|robots.txt|sitemap.xml|brand/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|txt|xml|json|woff2?)$).*)"],
+  matcher: ["/((?!api|_next/static|_next/image|favicon.ico|icon|apple-icon|opengraph-image|robots.txt|sitemap.xml|brand/|tokens/|.*\\.(?:svg|png|jpg|jpeg|webp|gif|ico|txt|xml|json|woff2?)$).*)"],
 };

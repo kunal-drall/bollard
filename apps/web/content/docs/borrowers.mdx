@@ -60,7 +60,7 @@ A line is **Called** when:
 - Harbormaster or the council sends `tighten` with MarginCall, for example after an attestation shows equity below your covenant; or
 - anyone runs `crank` and finds `collateral × 10,000 < debt × call_collateral_bps`.
 
-The call sets `call_deadline = now + cure_window`: 48 hours by default, 300 seconds on the devnet demo pool. A called line cannot draw or withdraw collateral.
+The call sets `call_deadline = now + cure_window`: 48 hours by default, 600 seconds (10 minutes) on the devnet demo pool. A called line cannot draw or withdraw collateral.
 
 ## Cure
 

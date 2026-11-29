@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useNow } from "@/lib/app/store";
-import { fmtDuration } from "@/lib/app/format";
+import { fmtDuration, unsignZero } from "@/lib/app/format";
 import { cx } from "./primitives";
 
 /** Live countdown to a cluster-time deadline. Shows `done` once it passes. */
@@ -104,4 +104,4 @@ export function Tick({ value, exact, format }: { value: number; exact: string; f
 }
 
 const usd2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-export const fmtFloat2 = (n: number) => usd2.format(n);
+export const fmtFloat2 = (n: number) => unsignZero(usd2.format(n));
