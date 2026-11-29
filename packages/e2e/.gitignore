@@ -1,0 +1,3 @@
+# Screenshots and the run summary from `pnpm --filter @bollard/e2e wallet-flow`.
+artifacts/*
+!artifacts/.gitkeep

@@ -1,0 +1,22 @@
+{
+  "name": "@bollard/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "wallet-flow": "tsx src/wallet-flow.ts",
+    "token-images": "tsx tools/token-images.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@bollard/sdk": "workspace:*",
+    "@solana/spl-token": "~0.4.15",
+    "@solana/web3.js": "^1.99.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20",
+    "playwright-core": "1.65.1",
+    "tsx": "^4.19.0",
+    "typescript": "^5.9.3"
+  }
+}

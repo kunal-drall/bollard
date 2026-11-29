@@ -6,7 +6,7 @@
  */
 import { poolMath, lineStateLabel, freezeReasonLabel, type BollardErrorName, type DrawCheckKey } from "@bollard/sdk";
 import type { LineView, PoolBundle } from "./models";
-import { fmtBps, fmtDate, fmtDuration, fmtUsdc } from "./format";
+import { fmtBps, fmtDate, fmtDuration, fmtRatioBps, fmtUsdc, ratioBpsOf } from "./format";
 
 const ZERO = BigInt(0);
 const BPS = BigInt(10_000);
@@ -61,7 +61,7 @@ export function drawChecklist(
     collateral:
       debtAfter === ZERO
         ? `No debt yet; ${fmtUsdc(line.collateral, 0)} collateral posted.`
-        : `Collateral ${fmtUsdc(line.collateral, 0)} is ${fmtBps(Number((line.collateral * BPS) / debtAfter))} of debt${after}; minimum ${fmtBps(
+        : `Collateral ${fmtUsdc(line.collateral, 0)} is ${fmtRatioBps(ratioBpsOf(line.collateral, debtAfter))} of debt${after}; minimum ${fmtRatioBps(
             line.minCollateralBps,
           )}.`,
     freshAttestation:

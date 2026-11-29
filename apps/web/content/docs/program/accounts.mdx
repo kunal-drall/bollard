@@ -26,9 +26,9 @@ PDA `["pool", usdc_mint]`. One per USDC mint; holds the pool's configuration, ro
 | `protocol_fee_bps` | `u16` | Share of interest paid taken as fees. Default 1,100. |
 | `buffer_bps` | `u16` | Cash buffer as a share of pool value. Default 1,500. |
 | `min_fender_bps` | `u16` | Fender's minimum share of pool value. Default 2,000. |
-| `max_attestation_age` | `i64` | Seconds. Default 86,400. |
+| `max_attestation_age` | `i64` | Seconds. Default 86,400; the devnet demo pool uses 1,800. |
 | `loosen_timelock` | `i64` | Seconds. Default 259,200; the devnet demo pool uses 120. |
-| `cure_window` | `i64` | Seconds. Default 172,800; the devnet demo pool uses 300. |
+| `cure_window` | `i64` | Seconds. Default 172,800; the devnet demo pool uses 600. |
 | `line_count` | `u32` | Counter used for the next line's PDA index. |
 | `change_count` | `u32` | Counter used for the next pending change's PDA index. |
 | `paused_deposits` | `bool` | Deposits blocked. |

@@ -14,7 +14,7 @@ import { drawIxs, postCollateralIxs, repayIxs, withdrawCollateralIxs } from "@/l
 import { clusterNow } from "@/lib/app/store";
 import { useTx } from "@/lib/app/tx";
 import { useWalletModal } from "@/lib/app/wallet-modal";
-import { fmtBps, fmtDate, fmtUsdc, parseUsdc } from "@/lib/app/format";
+import { fmtBps, fmtDate, fmtRatioBps, fmtUsdc, parseUsdc, ratioBpsOf } from "@/lib/app/format";
 import { AmountField } from "./amount-field";
 import { CovenantChecklist } from "./checklist";
 import { ReportHash } from "./report-hash";
@@ -110,7 +110,7 @@ export function LineConsole({ view, pool, readOnlyReason }: { view: LineView; po
   const overMax = tab === "withdraw" && amount !== null && amount > withdrawMax;
   const repayPreview = tab === "repay" && amount && amount > ZERO ? poolMath.previewRepay(view.numbers, pool.numbers, amount, Math.max(clusterNow(), view.numbers.lastAccrual)) : null;
   const postRatio =
-    tab === "post" && amount && amount > ZERO && fig.debt > ZERO ? Number(((n.collateral + amount) * BigInt(10_000)) / fig.debt) : null;
+    tab === "post" && amount && amount > ZERO && fig.debt > ZERO ? ratioBpsOf(n.collateral + amount, fig.debt) : null;
 
   const disabledReason = !publicKey
     ? null
@@ -266,7 +266,7 @@ export function LineConsole({ view, pool, readOnlyReason }: { view: LineView; po
                   ]}
                 />
               ) : null}
-              {postRatio !== null ? <Rows rows={[["Collateral ratio after", fmtBps(postRatio)]]} /> : null}
+              {postRatio !== null ? <Rows rows={[["Collateral ratio after", fmtRatioBps(postRatio)]]} /> : null}
               {disabledReason && needsBorrower ? <p className="text-[0.82rem] text-steel">{disabledReason}</p> : null}
               {firstFail ? (
                 <p className="text-[0.84rem] text-breach">

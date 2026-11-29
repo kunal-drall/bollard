@@ -43,7 +43,7 @@ const STEPS: Step[] = [
     body: (
       <>
         When a covenant slips, Harbormaster or the council acts immediately: freeze the line, cut its available limit
-        (never below 20%), or margin-call it, which starts a cure window of 48 hours (300 seconds on the devnet demo).
+        (never below 20%), or margin-call it, which starts a cure window of 48 hours (600 seconds on the devnet demo).
       </>
     ),
   },

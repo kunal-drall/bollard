@@ -66,7 +66,7 @@ Program ID: `CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi` (keypair in `target/d
 | min_fender_bps | u16 | Fender minimum share of pool value, default 2000 |
 | max_attestation_age | i64 | seconds, default 86400 (devnet demo may use less) |
 | loosen_timelock | i64 | seconds, default 259200 (72h); devnet demo pool uses 120 |
-| cure_window | i64 | seconds, default 172800 (48h); devnet demo uses 300 |
+| cure_window | i64 | seconds, default 172800 (48h); devnet demo uses 600 |
 | line_count, change_count | u32 | counters for PDA indexes |
 | paused_deposits, paused_draws | bool | |
 | bump, cash_bump, senior_bump, fender_bump | u8 | |

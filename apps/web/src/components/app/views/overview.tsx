@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { LINE_STATES, lineStateLabel } from "@bollard/sdk";
 import { useActivity, useMarket, type Market } from "@/lib/app/hooks";
 import { useLineRows, usePoolFigures } from "@/lib/app/derived";
-import { fmtBps, fmtUsdc, fmtUsdcCompact, usdcFloat } from "@/lib/app/format";
+import { fmtBps, fmtRatioBps, fmtUsdc, fmtUsdcCompact, usdcFloat } from "@/lib/app/format";
 import { appPath } from "@/components/brand/links";
 import { SwlStamp } from "@/components/ui/swl-stamp";
 import { StateChip, type LineStateName } from "@/components/ui/state-chip";
@@ -121,7 +121,7 @@ function OverviewBody({ market }: { market: Market }) {
         <Cell className="flex flex-col gap-4">
           <Stat
             label="Subordination"
-            value={fmtBps(snap.fenderShareBps)}
+            value={fmtRatioBps(snap.fenderShareBps)}
             tone={snap.subordinationOk ? undefined : "warn"}
             sub={snap.subordinationOk ? `Fender share; minimum ${fmtBps(p.minFenderBps, 0)}` : `Under the ${fmtBps(p.minFenderBps, 0)} minimum: Senior deposits blocked`}
           />
@@ -174,7 +174,7 @@ function OverviewBody({ market }: { market: Market }) {
                     <span className="col-span-2 flex items-baseline justify-between gap-4 sm:col-span-1 sm:block sm:text-right">
                       <span className="num block text-[0.9rem]">{fmtUsdc(fig.line.principal, 0)}</span>
                       <span className={cx("num block text-[0.7rem]", fig.ratioBps !== null && fig.ratioBps < fig.line.minCollateralBps ? "text-warn" : "text-steel")}>
-                        drawn, {fig.ratioBps === null ? "no debt" : `${fmtBps(fig.ratioBps)} collateral`}
+                        drawn, {fig.ratioBps === null ? "no debt" : `${fmtRatioBps(fig.ratioBps)} collateral`}
                       </span>
                     </span>
                   </Link>

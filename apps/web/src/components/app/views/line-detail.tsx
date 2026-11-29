@@ -10,7 +10,7 @@ import { useActivity, useMarket, type Market } from "@/lib/app/hooks";
 import { useAttestationTx } from "@/lib/app/attestation";
 import { lineFigures, poolFigures, type LineView, type PoolBundle } from "@/lib/app/models";
 import { clusterNow } from "@/lib/app/store";
-import { fmtBps, fmtDate, fmtDuration, fmtTime, fmtUsdc } from "@/lib/app/format";
+import { fmtBps, fmtDate, fmtDuration, fmtRatioBps, fmtTime, fmtUsdc, ratioBpsOf } from "@/lib/app/format";
 import { Page, ReadStamp } from "../page-frame";
 import { MarketGate, StatePlate } from "../states";
 import { ConsoleSkeleton } from "../skeletons";
@@ -113,7 +113,7 @@ function LineDetail({ view, pool, market }: { view: LineView; pool: PoolBundle; 
           <Stat
             label="Unsecured"
             value={fmtUsdc(fig.unsecured, 0)}
-            sub={snap.fenderValue > BigInt(0) ? `${((Number(fig.unsecured) / Number(snap.fenderValue)) * 100).toFixed(1)}% of Fender` : undefined}
+            sub={snap.fenderValue > BigInt(0) ? `${fmtRatioBps(ratioBpsOf(fig.unsecured, snap.fenderValue, "up"))} of Fender` : undefined}
           />
         </Cell>
         <Cell>
