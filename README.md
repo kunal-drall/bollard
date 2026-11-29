@@ -1,6 +1,6 @@
 # Bollard
 
-**USDC credit lines for trading firms on Solana, with every line's risk public.**
+**Credit lines for Solana.** USDC credit lines for trading firms, with every line's risk public.
 
 Lenders deposit USDC into one pool and choose a token: **Senior** (`blUSDC`), protected and built to be usable as collateral elsewhere, or **Fender** (`bfUSDC`), which takes losses first and earns the residual. Vetted trading firms draw part-secured credit lines whose rules are enforced on-chain. A risk engine called **Harbormaster** posts signed attestations and can only *tighten* a line. Every loosening change waits on a public timelock. **Lookthrough** shows every line's live risk.
 
