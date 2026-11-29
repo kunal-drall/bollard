@@ -1,0 +1,79 @@
+/*
+ * Landing-only helpers (bollard.credit/about). Every class is prefixed `ld-`.
+ * Colors come from the Load tokens in globals.css; nothing here defines a new color.
+ */
+
+/* Text on a rope-blue fill: white on the light theme, ink on the dark theme (contrast). */
+.ld-on-rope { color: #fff; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .ld-on-rope { color: var(--concrete); }
+}
+:root[data-theme="dark"] .ld-on-rope { color: var(--concrete); }
+
+/* Booked loss: breach hatching on an opaque ground, so lost value reads as gone. */
+.ld-hatch-loss {
+  background-color: color-mix(in srgb, var(--breach) 10%, var(--slab));
+  background-image: repeating-linear-gradient(
+    -45deg,
+    color-mix(in srgb, var(--breach) 70%, transparent) 0 1.5px,
+    transparent 1.5px 7px
+  );
+}
+
+/* The manager's stake inside Fender: fine diagonal rule over the rope fill. */
+.ld-hatch-stake {
+  background-image: repeating-linear-gradient(
+    45deg,
+    color-mix(in srgb, var(--concrete) 70%, transparent) 0 1.25px,
+    transparent 1.25px 5px
+  );
+}
+
+/* A vertical laid-rope line, used as the scroll rail in "How a line works". */
+.ld-rail {
+  background-color: var(--rope);
+  background-image: repeating-linear-gradient(
+    -55deg,
+    transparent 0 3px,
+    color-mix(in srgb, var(--ink) 35%, transparent) 3px 4.25px
+  );
+}
+
+/* Range input: a 2px ink track and a square rope thumb, like a slider on a load cell. */
+.ld-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 28px;
+  background: transparent;
+  cursor: pointer;
+}
+.ld-range:focus-visible { outline: 2px solid var(--rope); outline-offset: 4px; }
+.ld-range::-webkit-slider-runnable-track { height: 2px; background: var(--ink); }
+.ld-range::-moz-range-track { height: 2px; background: var(--ink); }
+.ld-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  margin-top: -8px;
+  background: var(--rope);
+  border: 2px solid var(--concrete);
+  outline: 1px solid var(--ink);
+  border-radius: 0;
+}
+.ld-range::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  background: var(--rope);
+  border: 2px solid var(--concrete);
+  outline: 1px solid var(--ink);
+  border-radius: 0;
+}
+
+/* Lenis (smooth scroll on the landing only). Same rules as lenis/dist/lenis.css. */
+html.lenis,
+html.lenis body { height: auto; }
+.lenis:not(.lenis-autoToggle).lenis-stopped { overflow: clip; }
+.lenis [data-lenis-prevent] { overscroll-behavior: contain; }
+.lenis.lenis-smooth iframe { pointer-events: none; }
