@@ -9,8 +9,8 @@ const mono = Martian_Mono({ subsets: ["latin"], variable: "--font-martian-mono",
 export const metadata: Metadata = {
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "https://bollard.credit"),
   title: { default: "Bollard", template: "%s · Bollard" },
-  description: "USDC credit lines for trading firms on Solana, with every line's risk public.",
-  openGraph: { title: "Bollard", description: "Credit lines for Solana trading firms, with every line's risk public.", type: "website" },
+  description: "Credit lines for Solana. USDC credit lines for trading firms, with every line's risk public.",
+  openGraph: { title: "Bollard: Credit lines for Solana", description: "USDC credit lines for trading firms, with every line's risk public.", type: "website" },
 };
 
 export const viewport: Viewport = {
