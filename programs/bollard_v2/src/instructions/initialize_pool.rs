@@ -244,6 +244,7 @@ pub fn handle_initialize_pool(ctx: Context<InitializePool>, p: InitPoolParams) -
         recovery_value: 0,
         pending_payouts: 0,
         queued_shares: 0,
+        cancellable_shares: 0,
         senior_target_bps: p.senior_target_bps,
         protocol_fee_bps: p.protocol_fee_bps,
         buffer_bps: p.buffer_bps,
@@ -265,6 +266,7 @@ pub fn handle_initialize_pool(ctx: Context<InitializePool>, p: InitPoolParams) -
         change_count: 0,
         application_count: 0,
         asset_count: 0,
+        version: 0,
         paused_deposits: false,
         paused_draws: false,
         bump: ctx.bumps.pool,
@@ -273,7 +275,7 @@ pub fn handle_initialize_pool(ctx: Context<InitializePool>, p: InitPoolParams) -
         fender_bump: ctx.bumps.fender_mint,
         senior_escrow_bump: ctx.bumps.senior_escrow,
         fender_escrow_bump: ctx.bumps.fender_escrow,
-        reserved: [0; 64],
+        reserved: [0; 52],
     });
     emit!(PoolInitialized {
         pool: pool.key(),

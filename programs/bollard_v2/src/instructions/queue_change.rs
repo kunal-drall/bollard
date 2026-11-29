@@ -102,7 +102,8 @@ pub fn check_asset_change(asset: &CollateralAsset, kind: ChangeKind, value: u64)
 
 /// Every loosening, covenant edit, asset listing and role or credential change
 /// waits on the public timelock: `eta = now + loosen_timelock`. The target's
-/// current value is stored so a change that has gone stale cannot execute.
+/// current field value (`from`/`from_key`) and `version` are stored, so a
+/// change whose target has moved since cannot execute (`ChangeStale`).
 pub fn handle_queue_change(ctx: Context<QueueChange>, kind: ChangeKind, value: u64) -> Result<()> {
     forbid_durable_nonce(&ctx.accounts.instructions)?;
     let now = now()?;
@@ -110,7 +111,9 @@ pub fn handle_queue_change(ctx: Context<QueueChange>, kind: ChangeKind, value: u
     let target = ctx.accounts.target.to_account_info();
     let mut from = 0;
     let mut from_key = Pubkey::default();
+    let version;
     if kind.targets_pool() {
+        version = ctx.accounts.pool.version;
         from_key = *pool_field(&mut ctx.accounts.pool, kind);
         // The new key must differ from the current one and can never be the
         // pool PDA; the authority can never be cleared.
@@ -125,12 +128,14 @@ pub fn handle_queue_change(ctx: Context<QueueChange>, kind: ChangeKind, value: u
         ensure(asset.pool == pool_key, BollardError::WrongChangeTarget)?;
         check_asset_change(&asset, kind, value)?;
         from = asset_field(&asset, kind);
+        version = asset.version;
     } else {
         let line = load::<Line>(&target, BollardError::WrongChangeTarget)?;
         ensure(line.pool == pool_key, BollardError::WrongChangeTarget)?;
         ensure(!line.is_closed_out(), BollardError::InvalidState)?;
         check_line_change(&line, kind, value, now)?;
         from = line_field(&line, kind);
+        version = line.version;
     }
     let pool = &mut ctx.accounts.pool;
     pool.change_count = pool
@@ -147,6 +152,7 @@ pub fn handle_queue_change(ctx: Context<QueueChange>, kind: ChangeKind, value: u
         value,
         from,
         from_key,
+        version,
         proposer: ctx.accounts.authority.key(),
         eta,
         executed: false,

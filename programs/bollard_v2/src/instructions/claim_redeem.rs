@@ -56,6 +56,7 @@ fn settle(req: &mut RedeemRequest, e: &Epoch, pool: &Pubkey) -> Result<u64> {
             .ok_or(BollardError::MathOverflow)?;
     }
     req.shares = left;
+    req.cancellable = 0;
     req.epoch += 1;
     Ok(filled)
 }

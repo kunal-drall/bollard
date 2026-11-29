@@ -435,12 +435,13 @@ fn harbormaster_cannot_loosen() {
     let ixs = env.attest_ixs(&s.pubkey(), &l.line, 1);
     assert_err(env.exec(ixs, vec![s.insecure_clone()]), E::Unauthorized);
 
-    // The Council can restore (nonce-guarded) and can tighten too.
+    // The Council can restore (nonce-guarded) and can tighten too. Restoring
+    // only lifts the freeze: the factor cut stays until a timelocked RestoreFactor.
     assert_ok(env.council_restore(&council, &l.line));
     let s = env.line_state(&l.line);
     assert_eq!(
         (s.state, s.frozen_by, s.avail_factor_bps),
-        (LineState::Active, FreezeReason::None, 10_000)
+        (LineState::Active, FreezeReason::None, 8_000)
     );
     assert_ok(env.tighten(&council, &l.line, FREEZE, 0));
     assert_eq!(env.line_state(&l.line).frozen_by, FreezeReason::Council);
@@ -1774,7 +1775,7 @@ fn epoch_fill_pro_rata_with_partial_fills_rolling() {
 }
 
 /// Fender deposits lock for `fender_lockup`; Fender redemptions only inside
-/// windows, keeping the Fender minimum and queued Senior covered.
+/// windows, keeping the Fender minimum and committed Senior requests covered.
 #[test]
 fn fender_lockup_and_windows() {
     let mut env = Env::with(anchor_spl::token::ID, &[], |p| {
@@ -1820,25 +1821,32 @@ fn fender_lockup_and_windows() {
     );
 
     // Next window opens at T0 + 3,600. Meanwhile a line draws most of the cash
-    // and Senior queues a redemption.
+    // and Senior queues all 4,000 of its shares.
     let l = env.active_line(4_000 * USDC, |p| p.limit = 4_000 * USDC);
     assert_ok(env.draw(&l.borrower, &l.line, &l.wallet_usdc, 4_000 * USDC));
-    assert_ok(env.request_redeem(&lender, 2_000 * USDC));
+    assert_ok(env.request_redeem(&lender, 4_000 * USDC));
     let now = env.now();
     env.warp(T0 + 3_600 - now);
-    // Cash 3,400 vs ~7,400 of value: ~2,694 above the buffer. 2,000 of Senior is
-    // queued, so a 1,000 Fender exit would eat into it.
-    assert_err(
-        env.redeem(&lender, &l_usdc, 1, 1_000 * USDC),
-        E::SeniorQueueFirst,
-    );
-    assert_ok(env.redeem(&lender, &l_usdc, 1, 500 * USDC));
-    // The Fender minimum still binds: 2,900 Fender of ~6,900 is 42%; a 2,000 exit
+    // The Fender minimum binds: 3,400 Fender of ~7,400 is 46%; a 2,500 exit
     // would leave 900 of 4,900 (18%).
     assert_err(
-        env.redeem(&lender, &l_usdc, 1, 2_000 * USDC),
+        env.redeem(&lender, &l_usdc, 1, 2_500 * USDC),
         E::SubordinationBreached,
     );
+    // The epoch fills the ~2,694 above the buffer; the ~1,306 left rolls over,
+    // committed (no longer cancellable).
+    env.end_epoch();
+    let p = env.pool_state();
+    assert!(p.queued_shares > 1_250 * USDC && p.queued_shares < 1_350 * USDC);
+    assert_eq!(p.cancellable_shares, 0);
+    // A 2,000 repayment puts ~2,353 above the buffer. ~1,306 of it is owed to the
+    // committed Senior queue, so a 1,500 Fender exit would eat into it.
+    assert_ok(env.repay(&l.wallet, &l.wallet_usdc, &l.line, 2_000 * USDC));
+    assert_err(
+        env.redeem(&lender, &l_usdc, 1, 1_500 * USDC),
+        E::SeniorQueueFirst,
+    );
+    assert_ok(env.redeem(&lender, &l_usdc, 1, 1_000 * USDC));
 }
 
 /// Borrower applications: request, approve (timelocked like open_line), reject, close.
@@ -1940,7 +1948,9 @@ fn request_approve_reject_close_line() {
     assert_eq!(env.line_state(&other.line).state, LineState::Closed);
 }
 
-/// Covenant edits are PendingChanges, checked again when they execute.
+/// Covenant edits are PendingChanges, checked again when they execute. Changes
+/// on one line run one at a time: executing one bumps the line's version, so
+/// every other change queued on the line before it is stale.
 #[test]
 fn covenant_edits_are_timelocked() {
     let mut env = Env::new();
@@ -1948,15 +1958,17 @@ fn covenant_edits_are_timelocked() {
     let council = env.authority.insecure_clone();
     let l = env.active_line(1_000 * USDC, |_| {});
     let maturity = env.now() + 2 * 365 * DAY;
-    let mut changes = vec![];
-    for (kind, value) in [
+    let edits = [
         (ChangeKind::SetMinCollateral, 5_000),
         (ChangeKind::SetMinEquity, 2_000 * USDC),
         (ChangeKind::SetMaturity, maturity as u64),
         (ChangeKind::SetRate, 900),
-    ] {
+    ];
+    let mut changes = vec![];
+    for (kind, value) in edits {
         let (r, c) = env.queue_change(&council, &l.line, kind, value);
         assert_ok(r);
+        assert_eq!(env.change_state(&c).version, 0);
         changes.push(c);
     }
     // Invalid edits are refused at queue time.
@@ -1969,18 +1981,26 @@ fn covenant_edits_are_timelocked() {
         let (r, _) = env.queue_change(&council, &l.line, kind, value);
         assert_err(r, E::InvalidParams);
     }
-    // A call ratio of 34% is valid when queued; once the minimum moves to 50% it still is.
-    let (r, call) = env.queue_change(&council, &l.line, ChangeKind::SetCallCollateral, 3_400);
-    assert_ok(r);
     // Nothing changes before the timelock.
     for c in &changes {
         assert_err(env.execute_change(&l.line, c), E::TimelockNotElapsed);
     }
     env.warp(LOOSEN_TIMELOCK);
-    for c in &changes {
-        assert_ok(env.execute_change(&l.line, c));
+    // The first to execute wins; the others were queued at the old version.
+    assert_ok(env.execute_change(&l.line, &changes[0]));
+    assert_eq!(env.line_state(&l.line).version, 1);
+    for c in &changes[1..] {
+        assert_err(env.execute_change(&l.line, c), E::ChangeStale);
     }
-    assert_ok(env.execute_change(&l.line, &call));
+    // Queued again one after another, they all apply. A call ratio of 34% is
+    // valid once the minimum is 50%.
+    for (kind, value) in edits[1..]
+        .iter()
+        .copied()
+        .chain([(ChangeKind::SetCallCollateral, 3_400)])
+    {
+        env.timelocked(&l.line, kind, value);
+    }
     let s = env.line_state(&l.line);
     assert_eq!(
         (
@@ -1995,14 +2015,16 @@ fn covenant_edits_are_timelocked() {
     // 1,000 collateral now supports at most 2,000 of debt at 50% (limit 1,000 anyway).
     assert_ok(env.draw(&l.borrower, &l.line, &l.wallet_usdc, 1_000 * USDC));
 
-    // A pair queued against stale values is re-checked at execution.
+    // A pair queued together: once the minimum moves down to 34%, the call raise
+    // to 50% (valid against the old minimum) is stale and never executes.
     let (r, min_down) = env.queue_change(&council, &l.line, ChangeKind::SetMinCollateral, 3_400);
     assert_ok(r);
     let (r, call_up) = env.queue_change(&council, &l.line, ChangeKind::SetCallCollateral, 5_000);
     assert_ok(r);
     env.warp(LOOSEN_TIMELOCK);
     assert_ok(env.execute_change(&l.line, &min_down));
-    assert_err(env.execute_change(&l.line, &call_up), E::InvalidParams);
+    assert_err(env.execute_change(&l.line, &call_up), E::ChangeStale);
+    assert_eq!(env.line_state(&l.line).call_collateral_bps, 3_400);
 }
 
 /// A second stablecoin as par collateral (it goes to a recovery vault on default,

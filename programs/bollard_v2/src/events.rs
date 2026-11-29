@@ -156,7 +156,7 @@ pub struct RecoveryRecorded {
 pub struct RecoveryMarked {
     pub pool: Pubkey,
     pub asset: Pubkey,
-    /// The asset's booked recovery value after the mark-down.
+    /// The asset's recovery mark after the change (up or down, never above its book).
     pub recovery_value: u64,
     pub pool_recovery_value: u64,
 }
@@ -234,6 +234,15 @@ pub struct ChangeExecuted {
     pub value: u64,
     /// False when the change was cancelled instead.
     pub executed: bool,
+}
+
+/// The council cleared the guardian (`role` 0) or the Harbormaster (1) at once.
+#[event]
+pub struct RoleRemoved {
+    pub pool: Pubkey,
+    pub role: u8,
+    /// The key that held the role.
+    pub removed: Pubkey,
 }
 
 #[event]

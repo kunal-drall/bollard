@@ -144,6 +144,10 @@ pub fn handle_declare_default<'info>(ctx: Context<'info, DeclareDefault<'info>>)
                 .recovery_value
                 .checked_add(booked)
                 .ok_or(BollardError::MathOverflow)?;
+            asset.recovery_book = asset
+                .recovery_book
+                .checked_add(booked)
+                .ok_or(BollardError::MathOverflow)?;
             store(asset_info, &asset)?;
             let pool = &mut ctx.accounts.pool;
             pool.recovery_value = pool

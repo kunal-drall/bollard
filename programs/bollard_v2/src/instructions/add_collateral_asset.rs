@@ -2,6 +2,7 @@ use crate::constants::*;
 use crate::error::{ensure, BollardError};
 use crate::events::CollateralAssetSet;
 use crate::guard::forbid_durable_nonce;
+use crate::math;
 use crate::state::*;
 use crate::token::{check_mint_extensions, create_vault};
 use anchor_lang::prelude::*;
@@ -37,6 +38,10 @@ pub struct AddCollateralAsset<'info> {
 /// Register a collateral asset (authority only). `feed_id` all zeros prices the
 /// asset at par (stablecoins); otherwise it is the Pyth feed id.
 ///
+/// `haircut_bps <= MAX_HAIRCUT_BPS`, `0 < max_share_bps <= 10_000`, and the weight
+/// `(10_000 - haircut) x max_share / 10_000` at least `MIN_ASSET_WEIGHT_BPS`
+/// (`AssetWeightBelowFloor`).
+///
 /// Only the pool's own stable (at par) is enabled at once. Every other asset is
 /// created disabled, so it cannot be posted until a timelocked `EnableAsset`
 /// change executes; a par-priced asset other than the stable also needs an
@@ -58,6 +63,10 @@ pub fn handle_add_collateral_asset(
             && max_share_bps <= 10_000
             && (!is_stable || feed_id == [0u8; 32]),
         BollardError::InvalidParams,
+    )?;
+    ensure(
+        math::weight_ok(haircut_bps, max_share_bps),
+        BollardError::AssetWeightBelowFloor,
     )?;
     ensure(
         *mint_info.owner == a.token_program.key(),
@@ -99,8 +108,10 @@ pub fn handle_add_collateral_asset(
         recovery_vault,
         recovery_amount: 0,
         recovery_value: 0,
+        recovery_book: 0,
         recovery_haircut_bps: 0,
         par_allowed: is_stable,
+        version: 0,
         bump: ctx.bumps.asset,
         recovery_bump: ctx.bumps.recovery_vault,
     });

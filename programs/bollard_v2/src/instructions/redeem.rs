@@ -85,10 +85,14 @@ pub fn handle_redeem(
             BollardError::SubordinationBreached,
         )?;
     }
-    // Senior is senior on liquidity too: queued Senior requests (at today's NAV)
-    // must still fit in the cash above the buffer after this payout.
-    if pool.queued_shares > 0 {
-        let queued_value = math::mul_div(pool.queued_shares, senior_value, senior_supply)?;
+    // Senior is senior on liquidity too: committed Senior requests (rolled over
+    // from a processed epoch, at today's NAV) must still fit in the cash above
+    // the buffer after this payout. Shares queued into the open epoch can still
+    // be cancelled, so they do not count: otherwise a holder could block every
+    // Fender exit for free by queueing and cancelling before processing.
+    let committed = pool.queued_shares.saturating_sub(pool.cancellable_shares);
+    if committed > 0 {
+        let queued_value = math::mul_div(committed, senior_value, senior_supply)?;
         let room = pool.liquidity();
         ensure(
             payout.saturating_add(queued_value) <= room,
