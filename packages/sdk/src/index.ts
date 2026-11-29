@@ -20,3 +20,10 @@ export type {
   Preview,
 } from "./math";
 export { toPoolNumbers, toLineNumbers, PoolMathError } from "./math";
+
+/**
+ * bollard_v2 (`ARYXsv8s…cmv1`): every v2 helper lives under this namespace so nothing
+ * above changes for the live v1 app. Also importable as "@bollard/sdk/v2".
+ */
+export * as v2 from "./v2";
+export { PROGRAM_ID_V2, DEVNET_V2 } from "./v2";

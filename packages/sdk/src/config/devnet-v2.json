@@ -1,0 +1,235 @@
+{
+  "cluster": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "ARYXsv8s5kXTSdjxUYBaB1RPHDNwhmbR6AAiUbrVcmv1",
+  "setupAt": "2026-11-29T11:57:34.840Z",
+  "deployer": "4BCxAq3NF3C3fjauPAEzXDBoFQRxzQF4KzgR7LLP7EuU",
+  "council": {
+    "program": "SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf",
+    "multisig": "6fvbFscxVyyYqbEpzmc3mk8Tz4Hmfo8bkFdJ6etWzRfv",
+    "vault": "7w7utH3SEQyy1VC1nrQGq3qLsbX2VWBxgzGXNTnxyfns",
+    "vaultIndex": 0,
+    "threshold": 2,
+    "timeLock": 0,
+    "members": [
+      "4BCxAq3NF3C3fjauPAEzXDBoFQRxzQF4KzgR7LLP7EuU",
+      "BAdmK8J6gsfDrBWiyvZKSsJh2c7ZqCHr7tN1ugJECyw",
+      "Cz4JAn6nK8fERMujPXg7iMLA2niq7ptwFWxYTxBtnf7n"
+    ]
+  },
+  "harbormaster": "5Xgn7BiMdBfeR9mG4FRDAckPaW7dQFXmnXyz77LSAmkY",
+  "guardian": "4GFPeNUtKy64NWGbuMuZU9rpNJsvHsAVvvVVSWZcyisf",
+  "faucetAuthority": "EJ4NmZKG6ocYnxPnWCQcLqWvkpTzCRmyRbxc5JrByNW5",
+  "credentials": {
+    "program": "22zoJMtdu4tQc2PzL74ZUT7FrwgB1Udec8DdW4yw4BdG",
+    "issuer": "Bjp6XC1BsETxD64H41SFcU4RzivLaysFnEsBDC9YMcmb",
+    "name": "Bollard demo issuer (not KYC)",
+    "credential": "4nAPhej8g1rAW8MyKrGJbzZJsvMSSW9se1NR2gQ7PJ2j",
+    "lenderSchema": "27uCHDt4hcVJZgL9BG5QPaYjhgmxt1pvvAAFmcCbWZue",
+    "lenderSchemaName": "lender",
+    "professionalSchema": "Cpeke77nSeykmcJ3VUiF3KozpeSrjD7jASXEE2SZDKw2",
+    "professionalSchemaName": "professional"
+  },
+  "fenderAllowlist": {
+    "tokenAclProgram": "TACLkU6CiCdkQN2MjoyDkVg2yAH9zkxiHDsiztQ52TP",
+    "gateProgram": "GATEzzqxhJnsWF6vHRsgtixxSB8PaQdcqGEVTEHWiULz",
+    "list": "A77iNUKLVosKesude1zS1jHVxeTv6sxgV9mUrixiTQxZ",
+    "listAuthority": "Bjp6XC1BsETxD64H41SFcU4RzivLaysFnEsBDC9YMcmb"
+  },
+  "oracle": {
+    "receiver": "rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ",
+    "feeds": {
+      "SOL/USD": {
+        "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+        "account": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE"
+      }
+    }
+  },
+  "pools": [
+    {
+      "key": "usdc",
+      "label": "Test USDC pool",
+      "stable": {
+        "symbol": "USDC",
+        "name": "Bollard test USDC",
+        "mint": "BjF58iapneKEV91uqXnQLuhpxvemSD5XzxAp6uzxWsz5",
+        "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+        "decimals": 6
+      },
+      "pool": "8ivBtPW6VWwt4bfaUrNRjiaoM1e2qyprchZAUbxDaXx3",
+      "cashVault": "4VRkxKnG4gLFPU5gdNePMKDqX29XtsorAQkgJx78FPoX",
+      "seniorMint": "8qvdFkXRzFuP5CiaPboSK2ZW2NzofdFXBBh2bY2A7xUJ",
+      "fenderMint": "EynjqYWT4tRvJ7UmFQCD3z4AdX3KNsy9c2Use4Fr1u79",
+      "seniorEscrow": "FyVBXXGgN39pc954ew1Qo8dPdEnDTdCypYEGVa8S4R3T",
+      "fenderEscrow": "Afo5KDp2R5VEvmTwkQXNV19cxn9MnnULm2HC6RTZBKkA",
+      "fenderTokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+      "fenderGated": false,
+      "shares": {
+        "senior": {
+          "name": "Bollard v2 Senior USDC",
+          "symbol": "blUSDC",
+          "uri": "https://bollard.credit/tokens/v2/blusdc.json"
+        },
+        "fender": {
+          "name": "Bollard v2 Fender USDC",
+          "symbol": "bfUSDC",
+          "uri": "https://bollard.credit/tokens/v2/bfusdc.json"
+        }
+      },
+      "assets": [
+        {
+          "symbol": "USDC",
+          "mint": "BjF58iapneKEV91uqXnQLuhpxvemSD5XzxAp6uzxWsz5",
+          "asset": "AGTsJeabkh4qQCTsKFx7tmEMFDvc8yRZ3SWZQrMvdsyS",
+          "recoveryVault": "4VRkxKnG4gLFPU5gdNePMKDqX29XtsorAQkgJx78FPoX",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "decimals": 6,
+          "feedId": "0000000000000000000000000000000000000000000000000000000000000000",
+          "priceAccount": null,
+          "haircutBps": 0,
+          "maxShareBps": 10000
+        },
+        {
+          "symbol": "SOL",
+          "mint": "So11111111111111111111111111111111111111112",
+          "asset": "DVw7vWVuTVJLs2MEwoH3d53iYfskEgat9tyjVpAaBhfw",
+          "recoveryVault": "58fcaZuo9N7ywzYjWUHNGvAduSzKFe7bCKQSJvmajumj",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "decimals": 9,
+          "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+          "priceAccount": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+          "haircutBps": 2000,
+          "maxShareBps": 7000
+        }
+      ],
+      "desks": [
+        {
+          "label": "Desk Hazel",
+          "lineId": 0,
+          "line": "Gsbgm96GssXGo5dChkvseyrjAZL4aquguYCFkFQnJWux",
+          "application": "FxbgzLeqZfkNoowPNGFvf5FK3sHy6DQwp8MhcspWXhCc",
+          "borrower": "5CS38bgCZyhaRbcVD1rUaShDP7YL6J2T2JB85yfYomE6",
+          "drawWallet": "5CS38bgCZyhaRbcVD1rUaShDP7YL6J2T2JB85yfYomE6",
+          "attest": true,
+          "reason": null,
+          "scenario": "healthy"
+        },
+        {
+          "label": "Desk Juniper",
+          "lineId": 1,
+          "line": "DJbsyxmDcrs6MfQPNDWqbtmPCBjpEPC1Ev2E5hKJVn5w",
+          "application": "FXF42qoMtoMNZaUU1wsV8nSyzcDtH8EiA1PhMGErJQmT",
+          "borrower": "Ee4kSAdSDQnQ3Vq8eNddViRa4wubWyX17DGYGEeez9LM",
+          "drawWallet": "Ee4kSAdSDQnQ3Vq8eNddViRa4wubWyX17DGYGEeez9LM",
+          "attest": false,
+          "reason": "read-only data key revoked (demo)",
+          "scenario": "stale"
+        },
+        {
+          "label": "Desk Linden",
+          "lineId": 2,
+          "line": "AJ6cc6qbJpadAS6RYJmeFFDNz6u1jRxQpTawk9MwyKW",
+          "application": "mN9CrFKtw7UXZ5bma7v11fATdn8afw34e4piWV6LtjV",
+          "borrower": "6A3kXhYEXWRCpqugUTnzfrJ9qREfSqXKmauxC6QLHctH",
+          "drawWallet": "6A3kXhYEXWRCpqugUTnzfrJ9qREfSqXKmauxC6QLHctH",
+          "attest": true,
+          "reason": null,
+          "scenario": "equity-call"
+        }
+      ]
+    },
+    {
+      "key": "usdg",
+      "label": "Test USDG pool",
+      "stable": {
+        "symbol": "tUSDG",
+        "name": "Bollard test USDG",
+        "mint": "4hZ7qcKZ1yCtGgJZhvKsASVcsKpRHgCBE3NdPMqVtJge",
+        "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+        "decimals": 6
+      },
+      "pool": "8eddi3ft9aFXwxPVZXkBaXWPd2ufiu8Ya9cquJb48SvA",
+      "cashVault": "7k7wdig6TdoDKcHFmcHZGtZzjAzsNJGHgzXFC91hbyF7",
+      "seniorMint": "HwRGiQ8FLqVq5bSN8JyySv8i2xvbAqjRBnaY8YNJG8Gm",
+      "fenderMint": "5rfmfKFPepCPjCvGzxS1wLrq3w8s3tHYJ1L3ynzr6XjM",
+      "seniorEscrow": "6nR7bZxun6zdaBmRrSNmTobLizagFrLy9eETM44DJhZz",
+      "fenderEscrow": "HRqsAigbEgHzN1WNQ829PiAz2uGLFMNbkA5YHgwDq5bn",
+      "fenderTokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "fenderGated": true,
+      "shares": {
+        "senior": {
+          "name": "Bollard v2 Senior USDG",
+          "symbol": "blUSDG",
+          "uri": "https://bollard.credit/tokens/v2/blusdg.json"
+        },
+        "fender": {
+          "name": "Bollard v2 Fender USDG",
+          "symbol": "bfUSDG",
+          "uri": "https://bollard.credit/tokens/v2/bfusdg.json"
+        }
+      },
+      "assets": [
+        {
+          "symbol": "tUSDG",
+          "mint": "4hZ7qcKZ1yCtGgJZhvKsASVcsKpRHgCBE3NdPMqVtJge",
+          "asset": "Bhr4E1c9fcLcygQRz8SDQ3S53MsQZr9SG28uvqsqzhvJ",
+          "recoveryVault": "7k7wdig6TdoDKcHFmcHZGtZzjAzsNJGHgzXFC91hbyF7",
+          "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+          "decimals": 6,
+          "feedId": "0000000000000000000000000000000000000000000000000000000000000000",
+          "priceAccount": null,
+          "haircutBps": 0,
+          "maxShareBps": 10000
+        },
+        {
+          "symbol": "SOL",
+          "mint": "So11111111111111111111111111111111111111112",
+          "asset": "2Ki8sy36183MHpwppDu8M24ZoHo5ztXJcPopQC8EkUS3",
+          "recoveryVault": "GTDgW7RSKrEZSt88nkq65n933tV7rA2beQarJDzt8y5k",
+          "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+          "decimals": 9,
+          "feedId": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+          "priceAccount": "7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE",
+          "haircutBps": 2000,
+          "maxShareBps": 7000
+        }
+      ],
+      "desks": [
+        {
+          "label": "Desk Maple",
+          "lineId": 0,
+          "line": "2y9BV98yE8wxwYye8pH1ChRUyyrUpXbn9wVnAjzQEzXS",
+          "application": "EUpXSWwpWKLNXdee8otr6GXjh8zQ99N42csHfHY4LYqb",
+          "borrower": "5pkZkvS6gtLwnGevNPejJAMf1UnboMCG3Luyy8o7BDb2",
+          "drawWallet": "5pkZkvS6gtLwnGevNPejJAMf1UnboMCG3Luyy8o7BDb2",
+          "attest": true,
+          "reason": null,
+          "scenario": "healthy"
+        },
+        {
+          "label": "Desk Rowan",
+          "lineId": 1,
+          "line": "DSwuyCGUhoLMEQuEeZWNQmSvmgCT9MSXiCJUTv1M2PAu",
+          "application": "6HwsvHwfi3qagjvUoyQPrjvQUfHuQ7LxZtQLvzxMKLFD",
+          "borrower": "SmdWcESkC3Qqbm6Kw7yhSx4GsQVjMeKaxVtFwcxQjn2",
+          "drawWallet": "SmdWcESkC3Qqbm6Kw7yhSx4GsQVjMeKaxVtFwcxQjn2",
+          "attest": true,
+          "reason": null,
+          "scenario": "near-call"
+        },
+        {
+          "label": "Desk Willow",
+          "lineId": 2,
+          "line": "HnjCsVXxe8hLGczjAQPr7tHdaEN83pBFTpDFTx4Kq2Ca",
+          "application": "DVQkiKnZmpnx4ngVWExQyyTMzFmtiy8fnFkKViG8kdpS",
+          "borrower": "2PmYiLii2A7LxDirYamQT4yZaAT9PM1W8e4etTTykdgY",
+          "drawWallet": "2PmYiLii2A7LxDirYamQT4yZaAT9PM1W8e4etTTykdgY",
+          "attest": true,
+          "reason": null,
+          "scenario": "default"
+        }
+      ]
+    }
+  ],
+  "note": "Written by packages/scripts/src/v2/setup.ts. Desks are fictional devnet demo desks; the credential issuer is a demo issuer, not KYC; amounts are test stablecoins with no value."
+}

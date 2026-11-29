@@ -10,7 +10,7 @@ import {
   type TransactionInstruction,
 } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
-import { errorName } from "@bollard/sdk";
+import { errorName, v2 } from "@bollard/sdk";
 import { explorerTx } from "./env";
 
 export interface SentTx {
@@ -28,7 +28,7 @@ export function describeError(e: unknown): string {
   const hex = /custom program error: (0x[0-9a-f]+)/i.exec(msg);
   if (hex) {
     const code = parseInt(hex[1]!, 16);
-    parts.push(`${errorName(code) ?? "error"} (${code})`);
+    parts.push(`${errorName(code) ?? v2.errorNameV2(code) ?? "error"} (${code})`);
   }
   let logs: string[] | undefined;
   if (e instanceof SendTransactionError) logs = e.logs ?? undefined;

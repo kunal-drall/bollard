@@ -8,6 +8,8 @@
     "program:build": "anchor build",
     "program:test": "cargo test -p bollard",
     "seed": "pnpm --filter @bollard/scripts seed",
-    "harbormaster:tick": "pnpm --filter @bollard/scripts tick"
+    "harbormaster:tick": "pnpm --filter @bollard/scripts tick",
+    "v2:setup": "pnpm --filter @bollard/scripts v2:setup",
+    "v2:tick": "pnpm --filter @bollard/scripts v2:tick"
   }
 }
