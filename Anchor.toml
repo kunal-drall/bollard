@@ -7,9 +7,11 @@ skip-lint = false
 
 [programs.localnet]
 bollard = "CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi"
+bollard_v2 = "ARYXsv8s5kXTSdjxUYBaB1RPHDNwhmbR6AAiUbrVcmv1"
 
 [programs.devnet]
 bollard = "CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi"
+bollard_v2 = "ARYXsv8s5kXTSdjxUYBaB1RPHDNwhmbR6AAiUbrVcmv1"
 
 [provider]
 cluster = "devnet"

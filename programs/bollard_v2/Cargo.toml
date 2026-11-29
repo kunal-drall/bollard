@@ -1,0 +1,36 @@
+[package]
+name = "bollard_v2"
+version = "0.2.0"
+description = "Bollard v2: part-secured stablecoin credit lines funded by Senior and Fender tranches, with multi-asset collateral, epoch redemptions and a full line lifecycle"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "bollard_v2"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build", "anchor-spl/idl-build"]
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+
+[dependencies]
+anchor-lang = { version = "=1.0.2", features = ["init-if-needed"] }
+anchor-spl = { version = "=1.0.2", features = ["token", "token_2022", "associated_token"] }
+
+[dev-dependencies]
+litesvm = "0.10.0"
+solana-message = "3.0.1"
+solana-transaction = "3.0.2"
+solana-signer = "3.0.0"
+solana-keypair = "3.0.1"
+
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
