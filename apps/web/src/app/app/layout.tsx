@@ -1,13 +1,13 @@
 import { Suspense, type ReactNode } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { PROGRAM_ID_STR } from "@bollard/sdk";
 import { Wordmark } from "@/components/brand/mark";
 import { appPath, siteUrl } from "@/components/brand/links";
 import { AppProviders } from "@/lib/app/providers";
 import { AppNav } from "@/components/app/app-nav";
 import { WalletButton } from "@/components/app/wallet-button";
-import { ExplorerLink } from "@/components/app/primitives";
+import { PoolSwitcher } from "@/components/app/v2/pool-switcher";
+import { FooterProgram } from "@/components/app/v2/pool-route";
 
 export const metadata: Metadata = {
   title: { default: "App", template: "%s · Bollard" },
@@ -45,6 +45,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
               </Suspense>
             </nav>
             <div className="ml-auto flex items-center gap-3">
+              <Suspense fallback={<PoolSwitcher fallback />}>
+                <PoolSwitcher />
+              </Suspense>
               <DevnetChip />
               <WalletButton />
             </div>
@@ -63,8 +66,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         <footer className="border-t border-seam">
           <div className="mx-auto flex max-w-[84rem] flex-col gap-4 px-4 py-6 text-[0.82rem] text-steel sm:flex-row sm:items-center sm:justify-between sm:px-6">
             <p className="max-w-[60ch] leading-relaxed">
-              Solana devnet only. Test USDC has no value, and every borrower shown is a fictional demo desk. Program{" "}
-              <ExplorerLink address={PROGRAM_ID_STR} />.
+              Solana devnet only. Test stablecoins have no value, and every borrower shown is a fictional demo desk. Program{" "}
+              <Suspense fallback={<FooterProgram fallback />}>
+                <FooterProgram />
+              </Suspense>
+              .
             </p>
             <ul className="flex flex-wrap gap-x-5 gap-y-2">
               <li>

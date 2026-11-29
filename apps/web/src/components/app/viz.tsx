@@ -80,6 +80,8 @@ export function TrancheLegend({
   fenderNav,
   fenderShareBps,
   seniorTargetBps,
+  seniorSymbol = "blUSDC",
+  fenderSymbol = "bfUSDC",
 }: {
   senior: bigint;
   fender: bigint;
@@ -87,6 +89,8 @@ export function TrancheLegend({
   fenderNav: number;
   fenderShareBps: number | null;
   seniorTargetBps: number;
+  seniorSymbol?: string;
+  fenderSymbol?: string;
 }) {
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-1 pt-4">
@@ -94,7 +98,7 @@ export function TrancheLegend({
         <dt className="flex items-center gap-2">
           <i className="h-2.5 w-2.5 bg-ink" aria-hidden />
           <span className="text-[0.9rem] font-medium">Senior</span>
-          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-steel">blUSDC</span>
+          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-steel">{seniorSymbol}</span>
         </dt>
         <dd className="num text-[1.05rem]">{fmtUsdc(senior, 0)}</dd>
         <dd className="num text-[0.74rem] text-steel">
@@ -105,7 +109,7 @@ export function TrancheLegend({
         <dt className="flex items-center gap-2">
           <i className="h-2.5 w-2.5 bg-rope" aria-hidden />
           <span className="text-[0.9rem] font-medium">Fender</span>
-          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-steel">bfUSDC</span>
+          <span className="font-mono text-[0.62rem] uppercase tracking-[0.08em] text-steel">{fenderSymbol}</span>
         </dt>
         <dd className="num text-[1.05rem]">{fmtUsdc(fender, 0)}</dd>
         <dd className="num text-[0.74rem] text-steel">

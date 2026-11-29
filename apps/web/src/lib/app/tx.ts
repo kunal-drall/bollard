@@ -9,8 +9,8 @@
  */
 import { useCallback, useState } from "react";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-import { Transaction, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
-import { TxFailure, explainError } from "./errors";
+import { ComputeBudgetProgram, Transaction, VersionedTransaction, type TransactionInstruction } from "@solana/web3.js";
+import { TxFailure, explainError, type FriendlyError } from "./errors";
 import { invalidate } from "./store";
 import { useToast } from "./toast";
 import { useWalletModal } from "./wallet-modal";
@@ -18,14 +18,24 @@ import { useWalletModal } from "./wallet-modal";
 export interface TxSpec {
   /** Action name, used in toasts and on the pending button ("Deposit"). */
   label: string;
-  build: () => Promise<TransactionInstruction[]>;
+  /** The instructions to send. Required unless `prebuilt` is given. */
+  build?: () => Promise<TransactionInstruction[]>;
   /** Toast title once confirmed ("Deposited 1,000.00 USDC into Senior"). */
   success: string;
   /** Query key prefixes to refresh after confirmation. Defaults to every chain read. */
   invalidate?: string[];
+  /** Turns failures into plain language (defaults to the v1 program's errors). */
+  explain?: (e: unknown, logs?: string[] | null) => FriendlyError;
+  /** Compute unit limit, prepended as a ComputeBudget instruction (default: the runtime's 200,000). */
+  computeUnits?: number;
+  /**
+   * A transaction a server key already partly signed, with its blockhash. Used
+   * instead of `build`; the wallet adds its signature as the fee payer.
+   */
+  prebuilt?: () => Promise<{ tx: Transaction; lastValidBlockHeight: number }>;
 }
 
-const ALL_READS = ["pool:", "lines:", "changes:", "positions:", "activity:", "line-history:"];
+const ALL_READS = ["pool:", "lines:", "changes:", "positions:", "activity:", "line-history:", "v2:"];
 
 export function useTx() {
   const { connection } = useConnection();
@@ -42,17 +52,30 @@ export function useTx() {
       }
       setPending(spec.label);
       const id = show({ tone: "pending", title: `${spec.label}: checking`, body: "Simulating on devnet before you sign." });
+      const explain = spec.explain ?? explainError;
       try {
-        const ixs = await spec.build();
-        const { blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed");
-        const tx = new Transaction({ feePayer: publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+        let tx: Transaction;
+        let blockhash: string;
+        let lastValidBlockHeight: number;
+        if (spec.prebuilt) {
+          const pre = await spec.prebuilt();
+          tx = pre.tx;
+          blockhash = tx.recentBlockhash!;
+          lastValidBlockHeight = pre.lastValidBlockHeight;
+        } else {
+          if (!spec.build) throw new Error("Nothing to send: the action has no instructions.");
+          const ixs = await spec.build();
+          if (spec.computeUnits) ixs.unshift(ComputeBudgetProgram.setComputeUnitLimit({ units: spec.computeUnits }));
+          ({ blockhash, lastValidBlockHeight } = await connection.getLatestBlockhash("confirmed"));
+          tx = new Transaction({ feePayer: publicKey, blockhash, lastValidBlockHeight }).add(...ixs);
+        }
 
         const sim = await connection.simulateTransaction(new VersionedTransaction(tx.compileMessage()), {
           sigVerify: false,
           replaceRecentBlockhash: true,
           commitment: "confirmed",
         });
-        if (sim.value.err) throw new TxFailure(explainError(sim.value.err, sim.value.logs));
+        if (sim.value.err) throw new TxFailure(explain(sim.value.err, sim.value.logs));
 
         update(id, { title: `${spec.label}: approve in your wallet`, body: "Simulation passed. Nothing is sent until you approve." });
         // Sign in the wallet, then broadcast through this app's devnet connection, so
@@ -72,7 +95,7 @@ export function useTx() {
           const landed = await connection
             .getTransaction(signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" })
             .catch(() => null);
-          const f = explainError(conf.value.err, landed?.meta?.logMessages ?? null);
+          const f = explain(conf.value.err, landed?.meta?.logMessages ?? null);
           update(id, { tone: "error", title: f.title, body: `${f.detail} The transaction landed and failed; no state changed.`, signature });
           return null;
         }
@@ -84,7 +107,7 @@ export function useTx() {
         setTimeout(() => invalidate(...keys), 3500);
         return signature;
       } catch (e) {
-        const f = explainError(e);
+        const f = explain(e);
         update(id, { tone: "error", title: f.title, body: f.detail });
         return null;
       } finally {

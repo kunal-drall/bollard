@@ -4,6 +4,10 @@
 // associated token account (created if missing). The faucet key pays the fee and
 // the account rent. GET returns whether the faucet is ready.
 //
+// POST { "wallet": "...", "token": "usdg" } mints 5,000 test USDG (Token-2022) for the
+// bollard_v2 USDG pool instead, once devnet-v2.json lists it. The same faucet key is
+// that mint's authority. Without "token" the request is the v1 test USDC one.
+//
 // Env: FAUCET_SECRET  base58 (or JSON byte array) secret key of the test USDC mint
 //                     authority, keys/faucet.json. Server-only. Never logged.
 //      RPC_URL        optional server RPC (falls back to NEXT_PUBLIC_RPC_URL, then devnet).
@@ -13,12 +17,13 @@
 import { connection as requestTime, type NextRequest } from "next/server";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, Transaction } from "@solana/web3.js";
 import {
+  TOKEN_PROGRAM_ID,
   createAssociatedTokenAccountIdempotentInstruction,
   createMintToInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
 import bs58 from "bs58";
-import { DEVNET, USDC_UNIT, explorerUrl } from "@bollard/sdk";
+import { DEVNET, USDC_UNIT, explorerUrl, v2 } from "@bollard/sdk";
 import { clientIp, errorText, isMainnetRpc, json, serverConnection } from "../_lib/server";
 
 export const maxDuration = 30;
@@ -64,12 +69,20 @@ function loadFaucet(): Keypair | null {
 }
 
 type Setup =
-  | { ok: true; faucet: Keypair; mint: PublicKey }
+  | { ok: true; faucet: Keypair; mint: PublicKey; program: PublicKey; symbol: string; token: TokenKey }
   | { ok: false; status: number; error: string };
 
-function setup(): Setup {
+type TokenKey = "usdc" | "usdg";
+
+/** The v2 test USDG mint (Token-2022), when devnet-v2.json lists the USDG pool. */
+const USDG = v2.DEVNET_V2.pools.find((p) => p.key === "usdg")?.stable ?? null;
+
+function setup(token: TokenKey = "usdc"): Setup {
   if (isMainnetRpc()) return { ok: false, status: 503, error: "The faucet only runs on devnet." };
-  const mint = DEVNET.usdcMint;
+  if (token === "usdg" && !USDG) return { ok: false, status: 503, error: "The v2 test USDG pool is not set up on devnet yet." };
+  const mint = token === "usdg" ? new PublicKey(USDG!.mint) : DEVNET.usdcMint;
+  const program = token === "usdg" ? new PublicKey(USDG!.tokenProgram) : TOKEN_PROGRAM_ID;
+  const symbol = token === "usdg" ? USDG!.symbol : "USDC";
   if (!mint) return { ok: false, status: 503, error: "The devnet pool has not been seeded yet." };
   const faucet = loadFaucet();
   if (!faucet) return { ok: false, status: 503, error: "The faucet is not configured on this deployment." };
@@ -77,7 +90,7 @@ function setup(): Setup {
     console.error("faucet: FAUCET_SECRET does not match the test USDC mint authority in devnet.json");
     return { ok: false, status: 503, error: "The faucet is misconfigured on this deployment." };
   }
-  return { ok: true, faucet, mint };
+  return { ok: true, faucet, mint, program, symbol, token };
 }
 
 function parseWallet(value: unknown): PublicKey | null {
@@ -112,13 +125,11 @@ export async function GET() {
     faucetSol: lamports === null ? null : lamports / LAMPORTS_PER_SOL,
     cooldownSeconds: WALLET_COOLDOWN_MS / 1000,
     balanceCap: Number(BALANCE_CAP / BigInt(USDC_UNIT)),
+    tokens: USDG ? { usdc: { symbol: "USDC" }, usdg: { symbol: USDG.symbol, mint: USDG.mint } } : { usdc: { symbol: "USDC" } },
   });
 }
 
 export async function POST(request: NextRequest) {
-  const s = setup();
-  if (!s.ok) return json({ ok: false, error: s.error }, s.status);
-
   const len = Number(request.headers.get("content-length") ?? "0");
   if (len > 1_024) return json({ ok: false, error: "Request body too large." }, 413);
   let body: unknown;
@@ -127,9 +138,16 @@ export async function POST(request: NextRequest) {
   } catch {
     return json({ ok: false, error: 'Send JSON: { "wallet": "<address>" }.' }, 400);
   }
+  const tokenIn = (body as { token?: unknown } | null)?.token;
+  if (tokenIn !== undefined && tokenIn !== "usdc" && tokenIn !== "usdg") {
+    return json({ ok: false, error: 'Token must be "usdc" or "usdg".' }, 400);
+  }
+  const s = setup(tokenIn === "usdg" ? "usdg" : "usdc");
+  if (!s.ok) return json({ ok: false, error: s.error }, s.status);
   const wallet = parseWallet((body as { wallet?: unknown } | null)?.wallet);
   if (!wallet) return json({ ok: false, error: "That is not a valid Solana wallet address." }, 400);
-  const id = wallet.toBase58();
+  // Cooldowns are per token: USDC keeps its original key so existing limits carry on.
+  const id = s.token === "usdc" ? wallet.toBase58() : `${wallet.toBase58()}:${s.token}`;
 
   const now = Date.now();
   prune(now);
@@ -153,8 +171,8 @@ export async function POST(request: NextRequest) {
   if (inFlight.has(id)) return json({ ok: false, error: "A faucet request for this wallet is already in progress." }, 429);
 
   const conn = serverConnection();
-  const { faucet, mint } = s;
-  const ata = getAssociatedTokenAddressSync(mint, wallet, false);
+  const { faucet, mint, program, symbol } = s;
+  const ata = getAssociatedTokenAddressSync(mint, wallet, false, program);
   inFlight.add(id);
   try {
     const [faucetLamports, ataInfo] = await Promise.all([
@@ -167,14 +185,14 @@ export async function POST(request: NextRequest) {
     }
     if (ataInfo && BigInt(ataInfo.value.amount) >= BALANCE_CAP) {
       return json(
-        { ok: false, error: "This wallet already holds 50,000 test USDC or more. That is plenty for the demo." },
+        { ok: false, error: `This wallet already holds 50,000 test ${symbol} or more. That is plenty for the demo.` },
         429,
       );
     }
 
     const tx = new Transaction().add(
-      createAssociatedTokenAccountIdempotentInstruction(faucet.publicKey, ata, wallet, mint),
-      createMintToInstruction(mint, ata, faucet.publicKey, AMOUNT),
+      createAssociatedTokenAccountIdempotentInstruction(faucet.publicKey, ata, wallet, mint, program),
+      createMintToInstruction(mint, ata, faucet.publicKey, AMOUNT, [], program),
     );
     const { blockhash, lastValidBlockHeight } = await conn.getLatestBlockhash("confirmed");
     tx.recentBlockhash = blockhash;
@@ -192,7 +210,9 @@ export async function POST(request: NextRequest) {
     hitsByIp.set(ip, hits);
     return json({
       ok: true,
-      wallet: id,
+      wallet: wallet.toBase58(),
+      token: s.token,
+      symbol,
       amount: AMOUNT_USDC,
       mint: mint.toBase58(),
       tokenAccount: ata.toBase58(),
@@ -202,7 +222,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (e) {
     console.error("faucet: request failed:", errorText(e));
-    return json({ ok: false, error: "Could not reach devnet to mint test USDC. Please try again." }, 502);
+    return json({ ok: false, error: `Could not reach devnet to mint test ${symbol}. Please try again.` }, 502);
   } finally {
     inFlight.delete(id);
   }
