@@ -1,0 +1,7 @@
+{
+  "name": "Bollard test USDG",
+  "symbol": "tUSDG",
+  "description": "Bollard's devnet test stablecoin for the v2 USDG pool, a Token-2022 mint. It is not USDG, is not redeemable for anything and has no value.",
+  "image": "https://bollard.credit/tokens/v2/tusdg.png",
+  "external_url": "https://app.bollard.credit/lend?pool=usdg"
+}

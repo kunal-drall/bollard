@@ -1,0 +1,7 @@
+{
+  "name": "Bollard v2 Fender USDG",
+  "symbol": "bfUSDG",
+  "description": "Fender (first-loss) share of the Bollard v2 test-USDG pool on devnet. Takes every loss before Senior and keeps what the pool earns beyond Senior's claim. A Token-2022 token held only by allowlisted wallets: accounts start frozen and are thawed through Token ACL. Locked for a period after each deposit, then redeemable at NAV inside redemption windows for Bollard's devnet test USDG (tUSDG), which has no value.",
+  "image": "https://bollard.credit/tokens/v2/bfusdg.png",
+  "external_url": "https://app.bollard.credit/lend?pool=usdg&tranche=fender"
+}

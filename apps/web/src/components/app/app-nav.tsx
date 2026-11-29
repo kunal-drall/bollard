@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSelectedLayoutSegment } from "next/navigation";
 import { appPath } from "@/components/brand/links";
+import { usePoolChoice } from "@/lib/app/v2/use-pool";
 import { cx } from "./primitives";
 
 export const NAV = [
@@ -13,7 +14,7 @@ export const NAV = [
   { label: "Council", href: "/council", segments: ["council"] },
 ];
 
-function NavLinks({ active }: { active: string | null | undefined }) {
+function NavLinks({ active, href = (p) => p }: { active: string | null | undefined; href?: (path: string) => string }) {
   return (
     <ul className="flex h-full items-stretch gap-1 sm:gap-2">
       {NAV.map((item) => {
@@ -21,7 +22,7 @@ function NavLinks({ active }: { active: string | null | undefined }) {
         return (
           <li key={item.href} className="flex">
             <Link
-              href={appPath(item.href)}
+              href={href(appPath(item.href))}
               aria-current={on ? "page" : undefined}
               className={cx(
                 "relative flex items-center px-2 text-[0.88rem] whitespace-nowrap transition-colors",
@@ -43,7 +44,9 @@ function NavLinks({ active }: { active: string | null | undefined }) {
 
 function ActiveNav() {
   const segment = useSelectedLayoutSegment();
-  return <NavLinks active={segment} />;
+  // Keep the chosen pool (?pool=) on every link.
+  const { href } = usePoolChoice();
+  return <NavLinks active={segment} href={href} />;
 }
 
 /** Primary navigation. The active segment is read client-side; the fallback has no highlight. */

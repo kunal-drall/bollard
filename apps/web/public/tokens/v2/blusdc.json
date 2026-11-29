@@ -1,0 +1,7 @@
+{
+  "name": "Bollard v2 Senior USDC",
+  "symbol": "blUSDC",
+  "description": "Senior share of the Bollard v2 test-USDC pool on devnet. Paid first: it loses money only if losses exceed the Fender tranche's whole value. Redeemed at NAV through the epoch redemption queue for Bollard's devnet test USDC, which has no value.",
+  "image": "https://bollard.credit/tokens/v2/blusdc.png",
+  "external_url": "https://app.bollard.credit/lend?pool=usdc"
+}

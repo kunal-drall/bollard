@@ -14,6 +14,7 @@ import { fmtUsdc } from "@/lib/app/format";
 import { appPath } from "@/components/brand/links";
 import { Page, PageHeader } from "../page-frame";
 import { Btn, ExplorerLink, Notice, Skel, TextLink, cx } from "../primitives";
+import { USDG, UsdgFaucetBody } from "../v2/faucet-usdg";
 
 interface FaucetStatus {
   ok: boolean;
@@ -157,7 +158,13 @@ export function FaucetView() {
           ) : null}
         </Step>
 
-        <Step n={3} title="Use it">
+        {USDG ? (
+          <Step n={3} title={`Test ${USDG.stable.symbol} (v2 pool)`}>
+            <UsdgFaucetBody />
+          </Step>
+        ) : null}
+
+        <Step n={USDG ? 4 : 3} title="Use it">
           <p>
             Deposit into Senior or Fender on <TextLink href={appPath("/lend")}>Lend</TextLink>, or repay and post collateral
             for a demo desk on <TextLink href={appPath("/borrow")}>Borrow</TextLink>. Every line&apos;s risk is on{" "}
