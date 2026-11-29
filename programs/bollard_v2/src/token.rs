@@ -1,0 +1,339 @@
+//! Token plumbing. The pool's stablecoin and collateral mints may live under
+//! classic SPL Token or Token-2022, so every transfer is `transfer_checked`
+//! through `anchor_spl::token_interface`. Share mints stay classic SPL Token.
+
+use crate::constants::POOL_SEED;
+use crate::error::{ensure, BollardError};
+use crate::state::Pool;
+use anchor_lang::prelude::*;
+use anchor_lang::system_program;
+use anchor_spl::token::ID as TOKEN_PROGRAM_ID;
+use anchor_spl::token_2022::ID as TOKEN_2022_PROGRAM_ID;
+use anchor_spl::token_interface::{
+    self, Burn, GetAccountDataSize, InitializeAccount3, InitializeMint2, MintTo, TransferChecked,
+};
+
+/// SPL Token account and mint sizes.
+pub const TOKEN_ACCOUNT_LEN: u64 = 165;
+pub const MINT_LEN: u64 = 82;
+
+/// Create a PDA-addressed account owned by `owner`, signed by the PDA's seeds.
+/// Tolerates lamports sent to the address beforehand (no create_account griefing).
+/// Created by hand rather than with Anchor `init` to keep the program small.
+pub fn create_pda_account<'info>(
+    payer: &AccountInfo<'info>,
+    new: &AccountInfo<'info>,
+    space: u64,
+    owner: &Pubkey,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    let need = Rent::get()?.minimum_balance(space as usize);
+    let have = new.lamports();
+    let signer = &[seeds];
+    if have == 0 {
+        return system_program::create_account(
+            CpiContext::new_with_signer(
+                system_program::ID,
+                system_program::CreateAccount {
+                    from: payer.clone(),
+                    to: new.clone(),
+                },
+                signer,
+            ),
+            need,
+            space,
+            owner,
+        );
+    }
+    if need > have {
+        system_program::transfer(
+            CpiContext::new(
+                system_program::ID,
+                system_program::Transfer {
+                    from: payer.clone(),
+                    to: new.clone(),
+                },
+            ),
+            need - have,
+        )?;
+    }
+    system_program::allocate(
+        CpiContext::new_with_signer(
+            system_program::ID,
+            system_program::Allocate {
+                account_to_allocate: new.clone(),
+            },
+            signer,
+        ),
+        space,
+    )?;
+    system_program::assign(
+        CpiContext::new_with_signer(
+            system_program::ID,
+            system_program::Assign {
+                account_to_assign: new.clone(),
+            },
+            signer,
+        ),
+        owner,
+    )
+}
+
+/// Mint supply of a classic SPL share mint (bytes 36..44), after checking the
+/// owner program and length. Callers also check the mint's address.
+pub fn mint_supply(info: &AccountInfo) -> Result<u64> {
+    ensure(*info.owner == TOKEN_PROGRAM_ID, BollardError::WrongMint)?;
+    let data = info.try_borrow_data()?;
+    ensure(data.len() == MINT_LEN as usize, BollardError::WrongMint)?;
+    Ok(u64::from_le_bytes(data[36..44].try_into().unwrap()))
+}
+
+/// Balance of a pool-owned token account (bytes 64..72) under either token
+/// program. Callers pin the account's address (the pool's cash vault PDA).
+pub fn token_amount(info: &AccountInfo) -> Result<u64> {
+    ensure(
+        *info.owner == TOKEN_PROGRAM_ID || *info.owner == TOKEN_2022_PROGRAM_ID,
+        BollardError::WrongMint,
+    )?;
+    let data = info.try_borrow_data()?;
+    ensure(
+        data.len() >= TOKEN_ACCOUNT_LEN as usize,
+        BollardError::WrongMint,
+    )?;
+    Ok(u64::from_le_bytes(data[64..72].try_into().unwrap()))
+}
+
+/// Reject Token-2022 mints whose extensions break vault accounting or block the
+/// pool: transfer fees (and confidential transfer fees), non-transferable
+/// tokens, a transfer hook with a program set, or accounts frozen by default.
+/// Every other extension (metadata, permanent delegate, pausable, close
+/// authority, interest-bearing, scaled UI amount, ...) is accepted.
+pub fn check_mint_extensions(mint: &AccountInfo) -> Result<()> {
+    if *mint.owner == TOKEN_PROGRAM_ID {
+        return Ok(());
+    }
+    let data = mint.try_borrow_data()?;
+    if data.len() <= MINT_LEN as usize {
+        return Ok(());
+    }
+    // Token-2022 layout: base mint padded to 165 bytes, account type (1 = Mint), then TLV.
+    ensure(
+        data.get(TOKEN_ACCOUNT_LEN as usize) == Some(&1),
+        BollardError::UnsupportedMint,
+    )?;
+    let mut at = TOKEN_ACCOUNT_LEN as usize + 1;
+    while at + 4 <= data.len() {
+        let ty = u16::from_le_bytes([data[at], data[at + 1]]);
+        let len = u16::from_le_bytes([data[at + 2], data[at + 3]]) as usize;
+        let v = data
+            .get(at + 4..at + 4 + len)
+            .ok_or(BollardError::UnsupportedMint)?;
+        let ok = match ty {
+            0 => break,
+            // TransferFeeConfig, NonTransferable, ConfidentialTransferFeeConfig.
+            1 | 9 | 16 => false,
+            // DefaultAccountState: Frozen.
+            6 => v.first() != Some(&2),
+            // TransferHook: program id (bytes 32..64) must be unset.
+            14 => v.get(32..64).is_some_and(|p| p.iter().all(|b| *b == 0)),
+            _ => true,
+        };
+        ensure(ok, BollardError::UnsupportedMint)?;
+        at += 4 + len;
+    }
+    Ok(())
+}
+
+/// Create a PDA token account for `mint`, owned by the pool. The size comes
+/// from the token program (`GetAccountDataSize`), so Token-2022 mints whose
+/// extensions need account-side extensions get room for them.
+pub fn create_vault<'info>(
+    payer: &AccountInfo<'info>,
+    vault: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    pool: &AccountInfo<'info>,
+    token_program: &AccountInfo<'info>,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    let program = *token_program.key;
+    let space = if program == TOKEN_PROGRAM_ID {
+        TOKEN_ACCOUNT_LEN
+    } else {
+        token_interface::get_account_data_size(
+            CpiContext::new(program, GetAccountDataSize { mint: mint.clone() }),
+            &[],
+        )?
+    };
+    create_pda_account(payer, vault, space, &program, seeds)?;
+    token_interface::initialize_account3(CpiContext::new(
+        program,
+        InitializeAccount3 {
+            account: vault.clone(),
+            mint: mint.clone(),
+            authority: pool.clone(),
+        },
+    ))
+}
+
+/// Create a classic SPL share mint at a PDA: mint authority = pool, no freeze authority.
+pub fn create_share_mint<'info>(
+    payer: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    pool: &Pubkey,
+    decimals: u8,
+    seeds: &[&[u8]],
+) -> Result<()> {
+    create_pda_account(payer, mint, MINT_LEN, &TOKEN_PROGRAM_ID, seeds)?;
+    token_interface::initialize_mint2(
+        CpiContext::new(TOKEN_PROGRAM_ID, InitializeMint2 { mint: mint.clone() }),
+        decimals,
+        pool,
+        None,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(never)]
+fn transfer_inner<'info>(
+    token_program: &AccountInfo<'info>,
+    from: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    authority: &AccountInfo<'info>,
+    signer: &[&[&[u8]]],
+    amount: u64,
+    decimals: u8,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    token_interface::transfer_checked(
+        CpiContext::new_with_signer(
+            *token_program.key,
+            TransferChecked {
+                from: from.clone(),
+                mint: mint.clone(),
+                to: to.clone(),
+                authority: authority.clone(),
+            },
+            signer,
+        ),
+        amount,
+        decimals,
+    )
+}
+
+/// `transfer_checked` signed by a user.
+pub fn transfer_from_user<'info>(
+    token_program: &AccountInfo<'info>,
+    from: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    authority: &AccountInfo<'info>,
+    amount: u64,
+    decimals: u8,
+) -> Result<()> {
+    transfer_inner(
+        token_program,
+        from,
+        mint,
+        to,
+        authority,
+        &[],
+        amount,
+        decimals,
+    )
+}
+
+/// `transfer_checked` out of a pool-owned token account, signed by the pool PDA.
+pub fn transfer_from_pool<'info>(
+    pool: &Account<'info, Pool>,
+    token_program: &AccountInfo<'info>,
+    from: &AccountInfo<'info>,
+    mint: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    amount: u64,
+    decimals: u8,
+) -> Result<()> {
+    let bump = [pool.bump];
+    let seeds: &[&[u8]] = &[POOL_SEED, pool.stable_mint.as_ref(), &bump];
+    transfer_inner(
+        token_program,
+        from,
+        mint,
+        to,
+        &pool.to_account_info(),
+        &[seeds],
+        amount,
+        decimals,
+    )
+}
+
+/// Mint share tokens, signed by the pool (mint authority).
+pub fn mint_shares<'info>(
+    pool: &Account<'info, Pool>,
+    mint: &AccountInfo<'info>,
+    to: &AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    let bump = [pool.bump];
+    let seeds: &[&[u8]] = &[POOL_SEED, pool.stable_mint.as_ref(), &bump];
+    token_interface::mint_to(
+        CpiContext::new_with_signer(
+            TOKEN_PROGRAM_ID,
+            MintTo {
+                mint: mint.clone(),
+                to: to.clone(),
+                authority: pool.to_account_info(),
+            },
+            &[seeds],
+        ),
+        amount,
+    )
+}
+
+/// Burn share tokens held by a user, signed by the user.
+pub fn burn_from_user<'info>(
+    mint: &AccountInfo<'info>,
+    from: &AccountInfo<'info>,
+    authority: &AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    token_interface::burn(
+        CpiContext::new(
+            TOKEN_PROGRAM_ID,
+            Burn {
+                mint: mint.clone(),
+                from: from.clone(),
+                authority: authority.clone(),
+            },
+        ),
+        amount,
+    )
+}
+
+/// Burn share tokens held in a pool escrow, signed by the pool.
+pub fn burn_from_pool<'info>(
+    pool: &Account<'info, Pool>,
+    mint: &AccountInfo<'info>,
+    from: &AccountInfo<'info>,
+    amount: u64,
+) -> Result<()> {
+    if amount == 0 {
+        return Ok(());
+    }
+    let bump = [pool.bump];
+    let seeds: &[&[u8]] = &[POOL_SEED, pool.stable_mint.as_ref(), &bump];
+    token_interface::burn(
+        CpiContext::new_with_signer(
+            TOKEN_PROGRAM_ID,
+            Burn {
+                mint: mint.clone(),
+                from: from.clone(),
+                authority: pool.to_account_info(),
+            },
+            &[seeds],
+        ),
+        amount,
+    )
+}
