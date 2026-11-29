@@ -8,17 +8,21 @@
     "tick": "tsx src/harbormaster.ts",
     "check": "tsx src/check.ts",
     "metadata": "tsx src/set-metadata.ts",
-    "secret": "tsx src/secret.ts"
+    "secret": "tsx src/secret.ts",
+    "v2:setup": "tsx src/v2/setup.ts",
+    "v2:tick": "tsx src/v2/tick.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@bollard/sdk": "workspace:*",
     "@anchor-lang/core": "1.2.2",
+    "@bollard/sdk": "workspace:*",
+    "@solana/spl-token": "~0.4.15",
     "@solana/web3.js": "^1.99.0",
-    "@solana/spl-token": "~0.4.15"
+    "@sqds/multisig": "2.1.4"
   },
   "devDependencies": {
+    "@types/node": "^20",
     "tsx": "^4.19.0",
-    "typescript": "^5.9.3",
-    "@types/node": "^20"
+    "typescript": "^5.9.3"
   }
 }

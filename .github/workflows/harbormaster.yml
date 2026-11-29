@@ -1,6 +1,9 @@
 # Harbormaster keeper for the Bollard devnet demo.
 # Every 10 minutes: attest the desks whose policy says attest (Memo report + post_attestation,
 # tightening if a rule trips), then crank every open line. See packages/scripts/src/harbormaster.ts.
+# A second step does the same for the bollard_v2 pools (packages/scripts/src/v2/tick.ts: also
+# process_epoch and mark_recovery). It uses the same Harbormaster key, and it exits cleanly
+# without sending anything while packages/sdk/src/config/devnet-v2.json has no pools.
 #
 # Secrets:
 #   HARBORMASTER_SECRET  base58 secret key of the pool's Harbormaster (keys/harbormaster.json)
@@ -25,7 +28,7 @@ concurrency:
 jobs:
   tick:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
 
@@ -42,6 +45,19 @@ jobs:
 
       - name: Tick
         run: pnpm --filter @bollard/scripts tick
+        env:
+          HARBORMASTER_SECRET: ${{ secrets.HARBORMASTER_SECRET }}
+          RPC_URL: ${{ secrets.RPC_URL }}
+
+      # bollard_v2 pools. Runs even if the v1 step failed; skips cleanly until v2 is set up.
+      - name: Tick v2
+        if: ${{ !cancelled() }}
+        run: |
+          if node -e 'process.exit(require("./packages/sdk/src/config/devnet-v2.json").pools.length ? 0 : 1)'; then
+            pnpm --filter @bollard/scripts v2:tick
+          else
+            echo "No bollard_v2 pools in devnet-v2.json yet; skipping the v2 tick."
+          fi
         env:
           HARBORMASTER_SECRET: ${{ secrets.HARBORMASTER_SECRET }}
           RPC_URL: ${{ secrets.RPC_URL }}

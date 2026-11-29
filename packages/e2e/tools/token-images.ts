@@ -10,6 +10,10 @@
  *
  *   Senior: the mark in concrete on a rope-blue disc.
  *   Fender: the mark on an ink disc inside a rope-blue ring.
+ *
+ * `-- --v2` writes the bollard_v2 set to apps/web/public/tokens/v2 instead: the same two
+ * designs with the pool's stable under the tranche label (blusdc, bfusdc, blusdg, bfusdg),
+ * and the devnet test stable tUSDG (the mark in ink on concrete, labelled TEST USDG).
  */
 import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -17,7 +21,8 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
-const OUT = path.join(ROOT, "apps/web/public/tokens");
+const V2 = process.argv.includes("--v2");
+const OUT = path.join(ROOT, V2 ? "apps/web/public/tokens/v2" : "apps/web/public/tokens");
 
 // Brand tokens from apps/web/src/app/globals.css (light theme), and the dark-theme rope
 // for the rope on ink, where the light-theme rope is too dark to read.
@@ -41,12 +46,25 @@ interface Variant {
   rope: string;
   bitts: string;
   text: string;
+  /** Second, smaller label line (v2: the pool's stable). */
+  sub?: string;
 }
 
-const VARIANTS: Variant[] = [
-  { file: "blusdc.png", label: "Senior", ground: C.rope, disc: null, rope: C.concrete, bitts: C.ink, text: C.concrete },
-  { file: "bfusdc.png", label: "Fender", ground: C.rope, disc: C.ink, rope: C.ropeOnInk, bitts: C.concrete, text: C.concrete },
-];
+const SENIOR = { label: "Senior", ground: C.rope, disc: null, rope: C.concrete, bitts: C.ink, text: C.concrete };
+const FENDER = { label: "Fender", ground: C.rope, disc: C.ink, rope: C.ropeOnInk, bitts: C.concrete, text: C.concrete };
+
+const VARIANTS: Variant[] = V2
+  ? [
+      { file: "blusdc.png", ...SENIOR, sub: "USDC" },
+      { file: "bfusdc.png", ...FENDER, sub: "USDC" },
+      { file: "blusdg.png", ...SENIOR, sub: "USDG" },
+      { file: "bfusdg.png", ...FENDER, sub: "USDG" },
+      { file: "tusdg.png", label: "Test", ground: C.concrete, disc: null, rope: C.ink, bitts: C.rope, text: C.ink, sub: "USDG" },
+    ]
+  : [
+      { file: "blusdc.png", ...SENIOR },
+      { file: "bfusdc.png", ...FENDER },
+    ];
 
 function svg(v: Variant, rope: string): string {
   // The mark's 64-unit box, centred on the figure-eight (32, 32), scaled to 5.2 px per unit.
@@ -65,6 +83,12 @@ function svg(v: Variant, rope: string): string {
   </g>
   <text x="256" y="368" text-anchor="middle" fill="${v.text}" font-family="'Martian Mono', ui-monospace, monospace"
     font-size="30" font-weight="500" letter-spacing="5">${v.label.toUpperCase()}</text>
+  ${
+    v.sub
+      ? `<text x="256" y="404" text-anchor="middle" fill="${v.text}" font-family="'Martian Mono', ui-monospace, monospace"
+    font-size="22" font-weight="500" letter-spacing="4" opacity="0.8">${v.sub.toUpperCase()}</text>`
+      : ""
+  }
 </svg>`;
 }
 
