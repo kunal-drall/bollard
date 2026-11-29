@@ -1,0 +1,45 @@
+{
+  "cluster": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "programId": "CSTyG7iZghTmKro5hNnhFzAxDmdR131NsLWmwiAU1vvi",
+  "seededAt": "2026-11-28T18:46:49.984Z",
+  "authority": "4BCxAq3NF3C3fjauPAEzXDBoFQRxzQF4KzgR7LLP7EuU",
+  "usdcMint": "BjF58iapneKEV91uqXnQLuhpxvemSD5XzxAp6uzxWsz5",
+  "pool": "GXYGjWUpDhFeF7A1X4yR3RYv6bFVqMGHo9gC1L24MuNQ",
+  "cashVault": "A1qDk5odwtgDuwrUgbEjcQ8UKpJVtwtCDz2AsGmFAFbY",
+  "seniorMint": "4UYYMscgmZEkpaVBtQ3GQLL9KXr6zcFiWNENNqEzLTqQ",
+  "fenderMint": "AUuSy8wu9sDcWALbhiDVLRo7sUgxUpNdvNrzBip8oHCV",
+  "harbormaster": "5Xgn7BiMdBfeR9mG4FRDAckPaW7dQFXmnXyz77LSAmkY",
+  "guardian": "4GFPeNUtKy64NWGbuMuZU9rpNJsvHsAVvvVVSWZcyisf",
+  "faucetAuthority": "EJ4NmZKG6ocYnxPnWCQcLqWvkpTzCRmyRbxc5JrByNW5",
+  "note": "Written by packages/scripts/src/seed.ts. Desks are fictional devnet demo desks; amounts are test USDC with no value.",
+  "desks": [
+    {
+      "label": "Desk Alder",
+      "lineId": 0,
+      "line": "BfXhjJLv3cy7L1HsGkTezAYf9zoF8yvTkiSv9xpHruCE",
+      "borrower": "7tvD8KDzw91guyy3wnWjP6QGazcDt2QgzHurUS7rpZAu",
+      "drawWallet": "7tvD8KDzw91guyy3wnWjP6QGazcDt2QgzHurUS7rpZAu",
+      "attest": true,
+      "reason": null
+    },
+    {
+      "label": "Desk Birch",
+      "lineId": 1,
+      "line": "CTpE39gcug695xDu4qpy2i14VSGQnH2bZnLGit7bXTGw",
+      "borrower": "44KtWHfPVkruRtJnBrw6aL1X8VJf9x9QAQmBK3EgAJ92",
+      "drawWallet": "44KtWHfPVkruRtJnBrw6aL1X8VJf9x9QAQmBK3EgAJ92",
+      "attest": false,
+      "reason": "read-only data key revoked (demo)"
+    },
+    {
+      "label": "Desk Cedar",
+      "lineId": 2,
+      "line": "JC24yqwJasUWkGLUFoJxnMSfvkUBoYexMPqYJKvmt5Ft",
+      "borrower": "3eZMBDvW1FDDp3ak39E2VBh9D9QYKYQkZ4DovRpMTf84",
+      "drawWallet": "3eZMBDvW1FDDp3ak39E2VBh9D9QYKYQkZ4DovRpMTf84",
+      "attest": true,
+      "reason": null
+    }
+  ]
+}
