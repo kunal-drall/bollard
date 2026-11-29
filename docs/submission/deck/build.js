@@ -5,6 +5,9 @@ const BG = "0C0D0E", SLAB = "151718", INK = "ECECE7", STEEL = "9AA0A6", SEAM = "
 const ROPE = "5A71FF", ROPE_INK = "8C9BFF", OK = "3FBF7A", WARN = "E3A73A", BREACH = "FF5A45";
 const HEAD = "Arial", BODY = "Arial", MONO = "Courier New";
 
+const ONLY = (process.env.SLIDES || "").split(",").filter(Boolean).map(Number);
+const want = (n) => ONLY.length === 0 || ONLY.includes(n);
+const OUT = process.env.OUT || "/Volumes/bollard-dev/bollard/docs/submission/bollard-deck.pptx";
 const pres = new pptxgen();
 pres.layout = "LAYOUT_16x9"; // 10 x 5.625 in
 pres.title = "Bollard: Credit lines for Solana";
@@ -37,7 +40,7 @@ const shot = (s, file, x, y, w) => {
 };
 
 // 1 · Name and one-liner, nothing else
-{
+if (want(1)) {
   const s = pres.addSlide({ masterName: "BOLLARD_TITLE" });
   t(s, "BOLLARD", { x: 0.75, y: 1.35, w: 8.5, h: 0.45, fontFace: HEAD, fontSize: 20, bold: true, color: STEEL, charSpacing: 8 });
   t(s, "CREDIT LINES\nFOR SOLANA", { x: 0.75, y: 1.9, w: 8.5, h: 2.3, fontFace: HEAD, fontSize: 66, bold: true, color: INK, lineSpacingMultiple: 0.95, valign: "top" });
@@ -45,7 +48,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 2 · Problem
-{
+if (want(2)) {
   const s = content("On Solana, a trading firm must lock up more than it borrows");
   card(s, 0.5, 1.45, 4.35, 2.55, "stat-solana");
   label(s, "UNCOLLATERALIZED CREDIT ON SOLANA", { x: 0.75, y: 1.7, w: 3.9, h: 0.3 });
@@ -61,7 +64,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 3 · Demand already exists
-{
+if (want(3)) {
   const s = content("Solana lenders already buy credit yield made elsewhere");
   const stats = [
     ["$85M", "of Huma's PST sits in Kamino and Jupiter Lend"],
@@ -80,7 +83,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 4 · Product
-{
+if (want(4)) {
   const s = content("USDC credit lines, with every check on-chain");
   const rows = [
     ["Lines", "Part-secured revolving USDC lines for vetted trading desks"],
@@ -100,7 +103,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 5 · How a line works
-{
+if (want(5)) {
   const s = content("How a line works");
   const steps = [
     ["Approve", "Risk Council opens the line; it activates after a public timelock"],
@@ -122,7 +125,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 6 · Order of loss
-{
+if (want(6)) {
   const s = content("One order of loss, enforced by the program");
   t(s, [
     { text: "Illustrative pool: ", options: { bold: true, color: INK } },
@@ -144,7 +147,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 7 · Built after Drift
-{
+if (want(7)) {
   const s = content("Built after Drift");
   card(s, 0.5, 1.45, 3.9, 3.05, "drift-stat");
   label(s, "DRIFT, 1 APR 2026", { x: 0.75, y: 1.7, w: 3.4, h: 0.3 });
@@ -166,7 +169,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 8 · Live on devnet
-{
+if (want(8)) {
   const s = content("Live on Solana devnet today");
   const facts = [
     ["18", "instructions in one Anchor 1.0 program"],
@@ -185,7 +188,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 9 · Business model
-{
+if (want(9)) {
   const s = content("We earn on the spread, like a credit fund");
   card(s, 0.5, 1.45, 2.85, 2.4, "bm-fee");
   t(s, "1.25%", { x: 0.75, y: 1.7, w: 2.4, h: 0.8, fontFace: MONO, fontSize: 36, bold: true, color: ROPE_INK });
@@ -202,7 +205,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 10 · Competition
-{
+if (want(10)) {
   const s = content("Where Bollard sits");
   const H = { bold: true, color: INK, fill: { color: SLAB }, fontFace: BODY, fontSize: 12 };
   const C = (v, o = {}) => ({ text: v, options: { color: STEEL, fontFace: BODY, fontSize: 12, ...o } });
@@ -220,7 +223,7 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 11 · Next 90 days
-{
+if (want(11)) {
   const s = content("Next 90 days");
   const ms = [
     ["Validate", "15 trading-desk and 10 lender calls. Pass mark: 3 term sheets of $1M+ and $5M of soft lender commitments"],
@@ -238,11 +241,17 @@ const shot = (s, file, x, y, w) => {
 }
 
 // 12 · Team and ask
-{
+if (want(12)) {
   const s = content("Team and ask");
   card(s, 0.5, 1.45, 4.35, 3.0, "team");
   label(s, "TEAM", { x: 0.75, y: 1.7, w: 3.9, h: 0.3 });
-  t(s, "Add each founder here: name, role, and one line on credit, trading or Solana experience.", { x: 0.75, y: 2.1, w: 3.9, h: 1.4, fontSize: 14, color: STEEL, italic: true, valign: "top" });
+  [["Kunal Drall", "Co-founder · Lead architect"], ["Daksh Drall", "Co-founder · Marketing"]].forEach(([n, r], i) => {
+    const y = 2.1 + i * 1.0;
+    s.addShape(pres.shapes.OVAL, { x: 0.75, y: y + 0.05, w: 0.5, h: 0.5, fill: { color: ROPE }, line: { color: ROPE, width: 0 } });
+    t(s, n.split(" ").map((w) => w[0]).join(""), { x: 0.75, y: y + 0.05, w: 0.5, h: 0.5, fontFace: MONO, fontSize: 13, bold: true, color: "FFFFFF", align: "center", valign: "middle" });
+    t(s, n, { x: 1.45, y, w: 3.2, h: 0.32, fontSize: 16, bold: true });
+    t(s, r, { x: 1.45, y: y + 0.34, w: 3.2, h: 0.3, fontSize: 12, color: STEEL });
+  });
   card(s, 5.15, 1.45, 4.35, 3.0, "ask");
   label(s, "ASK", { x: 5.4, y: 1.7, w: 3.9, h: 0.3 });
   t(s, [
@@ -254,4 +263,4 @@ const shot = (s, file, x, y, w) => {
   s.addNotes("Close with who you are and what you need: pilot desks, first-loss capital, and introductions to Solana lending risk teams.");
 }
 
-pres.writeFile({ fileName: "/Volumes/bollard-dev/bollard/docs/submission/bollard-deck.pptx" }).then((f) => console.log("wrote", f));
+pres.writeFile({ fileName: OUT }).then((f) => console.log("wrote", f));
