@@ -6,6 +6,10 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   turbopack: {
+    // @anchor-lang/core's browser build references require("fs") inside NodeWallet; stub it for the client bundle.
+    resolveAlias: {
+      fs: { browser: "./src/lib/shims/empty.ts" },
+    },
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
