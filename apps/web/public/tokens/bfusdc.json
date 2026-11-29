@@ -1,5 +1,5 @@
 {
-  "name": "Bollard Fender",
+  "name": "Bollard Fender USDC",
   "symbol": "bfUSDC",
   "description": "Fender (first-loss) share of the Bollard devnet demo pool. Takes every loss before Senior and keeps what the pool earns beyond Senior's claim. Redeemable at NAV for Bollard's devnet test USDC, which has no value.",
   "image": "https://bollard.credit/tokens/bfusdc.png",
